@@ -2,26 +2,15 @@
 using Glass.Controls;
 using Glass.Core;
 using Glass.Core.Logging;
-using Glass.Data;
 using Glass.Data.Models;
 using Glass.Data.Repositories;
 using Glass.UI.ViewModels;
-using ModernWpf.Controls;
-using System;
-using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Data;
-using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Media;
-using System.Windows.Media.Imaging;
-using System.Windows.Shapes;
 
 using KeyBinding = Glass.Data.Models.KeyBinding;
 using ListView = System.Windows.Controls.ListView;
@@ -107,6 +96,26 @@ public partial class ProfileDialog : Window
                 ServerComboBox.SelectedItem = ServerComboBox.Items
                     .OfType<string>()
                     .FirstOrDefault(s => s == server);
+            }
+
+            // Check first assignment to tell whether an existing profile is progression
+            SlotAssignment? firstSlot = _slotAssignments.FirstOrDefault();
+            if (firstSlot != null)
+            {
+                Character? firstCharacter = CharacterRepository.Instance.GetByDatabaseId(firstSlot.DatabaseId);
+                if (firstCharacter != null)
+                {
+                    ProgressionCheckBox.IsChecked = firstCharacter.Progression;
+                    DebugLog.Write(LogChannel.Profiles, $"ProfileDialog constructor: progression={firstCharacter.Progression} from slot={firstSlot.SlotNumber} name='{firstCharacter.Name}'.", LogLevel.Trace);
+                }
+                else
+                {
+                    DebugLog.Write(LogChannel.Profiles, $"ProfileDialog constructor: profile '{profileName}' slot={firstSlot.SlotNumber} characterId={firstSlot.DatabaseId} not in CharacterRepository, progression left false.", LogLevel.Warn);
+                }
+            }
+            else
+            {
+                DebugLog.Write(LogChannel.Profiles, $"ProfileDialog constructor: profile '{profileName}' has no slots, progression left false.", LogLevel.Trace);
             }
             PopulateCharacterList(profileRepo.GetSlots());
         }
@@ -196,21 +205,29 @@ public partial class ProfileDialog : Window
     //////////////////////////////////////////////////////////////////////////////////////////////////////////////
     // PopulateCharacterList
     //
-    // Load characters belonging to the named character set.
+    // Fills the character list with characters on the selected server (all servers when none is selected)
+    // whose progression value matches the Progression checkbox.  Characters in the given slots are
+    // marked selected.
+    //
+    // existingSlots:  Slot assignments whose characters are shown as selected.
     //////////////////////////////////////////////////////////////////////////////////////////////////////////////
     private void PopulateCharacterList(IReadOnlyList<SlotAssignment> existingSlots)
     {
         IReadOnlyList<Character> allCharacters = CharacterRepository.Instance.GetAll();
         HashSet<DatabaseId> selectedIds = existingSlots.Select(s => s.DatabaseId).ToHashSet();
 
-        DebugLog.Write(LogChannel.Profiles, "PopulateCharacterList: selectedServer='" + 
-            (ServerComboBox.SelectedItem as string ?? "null") + 
+        DebugLog.Write(LogChannel.Profiles, "PopulateCharacterList: selectedServer='" +
+            (ServerComboBox.SelectedItem as string ?? "null") +
             "' characterCount=" + allCharacters.Count, LogLevel.Trace);
 
         string? selectedServer = ServerComboBox.SelectedItem as string;
+        bool progression = (ProgressionCheckBox.IsChecked == true);
+
+        DebugLog.Write(LogChannel.Profiles, "ProfileDialog.PopulateCharacterList: progression=" + progression + ".", LogLevel.Trace);
 
         CharactersListView.ItemsSource = allCharacters
             .Where(c => string.IsNullOrEmpty(selectedServer) || c.Server == selectedServer)
+            .Where(c => c.Progression == progression)
             .Select(c => new CharacterSelection
             {
                 Character = c,
@@ -380,6 +397,23 @@ public partial class ProfileDialog : Window
         }
 
         ValidateSave();
+    }
+
+    ///////////////////////////////////////////////////////////////////////////////////////////
+    // ProgressionCheckBox_Click
+    //
+    // Handles a click on the Progression checkbox on the Character Selection tab.
+    // Repopulates the character list filtered to the checked progression value.
+    //
+    // sender:  The checkbox that raised the event.
+    // e:       Event arguments.
+    ///////////////////////////////////////////////////////////////////////////////////////////
+    private void ProgressionCheckBox_Click(object sender, RoutedEventArgs e)
+    {
+        bool progression = ((sender as CheckBox)?.IsChecked == true);
+        DebugLog.Write(LogChannel.Profiles, "ProfileDialog.ProgressionCheckBox_Click: progression=" + progression
+            + ", repopulating character list.", LogLevel.Trace);
+        PopulateCharacterList(_slotAssignments.ToList());
     }
 
     //////////////////////////////////////////////////////////////////////////////////////////////////////////////

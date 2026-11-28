@@ -61,6 +61,9 @@
                 <DockPanel Margin="4">
                     <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" Margin="0,8,0,0">
                         <Button Content="New Character" Click="Button_NewCharacter_Click" Padding="8,4"/>
+                        <CheckBox x:Name="ProgressionCheckBox" Content="Progression"
+                                  VerticalAlignment="Center" Margin="16,0,0,0"
+                                  IsChecked="False" Click="ProgressionCheckBox_Click"/>
                     </StackPanel>
                     <ListView x:Name="CharactersListView">
                         <ListView.View>
