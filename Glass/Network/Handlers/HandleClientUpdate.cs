@@ -95,7 +95,16 @@ public class HandleClientUpdate : OpcodeHandler
 
             if (metadata.Character == null)
             {
-                DebugLog.Write(LogChannel.Opcodes, _opcodeName + ": no Character for recipient", LogLevel.Error);
+                // Inhibit multiple reports for this character.
+                if (metadata.Session.UnidentifiedReported == false)
+                {
+                    DebugLog.Write(LogChannel.Opcodes, "HandleClientUpdate.HandleClientToZone: message "
+                        + metadata.MessageId + " on session " + metadata.Session.SessionId
+                        + " has position updates but no Character; this session was never identified, positions"
+                        + " are not stored.", LogLevel.Warn);
+                    metadata.Session.MarkUnidentifiedReported();
+                }
+
                 return;
             }
 

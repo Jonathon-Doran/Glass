@@ -1,0 +1,27 @@
+﻿namespace Glass.Core.Signals;
+
+///////////////////////////////////////////////////////////////////////////////////////////////
+// SignalUcsKeepaliveChanged
+//
+// Raised when the UCS keepalive is turned on or off.
+//
+// Published on whatever thread changed the keepalive state.  Subscribers that need a
+// specific thread marshal in their handler.
+///////////////////////////////////////////////////////////////////////////////////////////////
+public class SignalUcsKeepaliveChanged
+{
+    public bool Running
+    {
+        get;
+    }
+
+    ///////////////////////////////////////////////////////////////////////////////////////////
+    // SignalUcsKeepaliveChanged (constructor)
+    //
+    // running:  True when the keepalive was turned on, false when it was turned off.
+    ///////////////////////////////////////////////////////////////////////////////////////////
+    public SignalUcsKeepaliveChanged(bool running)
+    {
+        Running = running;
+    }
+}

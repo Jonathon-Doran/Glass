@@ -65,7 +65,8 @@
                                   VerticalAlignment="Center" Margin="16,0,0,0"
                                   IsChecked="False" Click="ProgressionCheckBox_Click"/>
                     </StackPanel>
-                    <ListView x:Name="CharactersListView">
+                    <ListView x:Name="CharactersListView"
+                              GridViewColumnHeader.Click="CharactersListView_HeaderClick">
                         <ListView.View>
                             <GridView>
                                 <GridViewColumn Header="Select" Width="60">

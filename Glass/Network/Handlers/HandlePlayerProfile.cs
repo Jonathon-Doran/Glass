@@ -170,19 +170,32 @@ public class HandlePlayerProfile : OpcodeHandler
         {
             GateHandle rootGate = _extractor.Extract(_top_level_gate, data);
             uint bagCount = _extractor.BagCount(rootGate);
+            string name = _extractor.GetStringAt(_name_Slot);
+
+            ProfileRepository? profile = GlassContext.ProfileManager.ActiveProfile;
+            if (profile == null)
+            {
+                DebugLog.Write(LogChannel.Opcodes, "HandlePlayerProfile.HandleZoneToClient: message "
+                    + metadata.MessageId + " names '" + name + "' but there is no active profile, so the server"
+                    + " is not known; fields not stored.", LogLevel.Error);
+                return;
+            }
+
+            string server = profile.GetServer();
+            Character? character = CharacterRepository.Instance.LoadCharacter(server, name);
+            if (character == null)
+            {
+                DebugLog.Write(LogChannel.Opcodes, "HandlePlayerProfile.HandleZoneToClient: message "
+                    + metadata.MessageId + " names '" + name + "', who has no database row on '" + server
+                    + "'; fields not stored.", LogLevel.Error);
+                return;
+            }
 
             for (uint bagIndex = 0; bagIndex < bagCount; bagIndex++)
             {
-                string name = _extractor.GetStringAt(_name_Slot);
 
-                Character? character = CharacterRepository.Instance.GetByName(name);
-                if (character == null)
-                {
-                    DebugLog.Write(LogChannel.Opcodes, _opcodeName + ": no Character named '" + name + 
-                        "' in repository; fields not stored.", LogLevel.Error);
-                    return;
-                }
                 character.CharacterId = (CharacterId) _extractor.GetUIntAt(_characterId_Slot);
+                character.LastObserved = metadata.Timestamp.ToLocalTime();
                 character.Level = _extractor.GetUIntAt(_level_Slot);
                 character.PracticePoints = _extractor.GetUIntAt(_practicePoints_Slot);
 

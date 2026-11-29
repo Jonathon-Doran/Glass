@@ -25,6 +25,9 @@ public class ProfileManager
     private const string UcsKeepaliveCommandName = "UCS Keepalive";
     private const uint UcsKeepaliveIntervalMs = 15000;
     private const int AllGroupTarget = 2;
+    private bool _ucsKeepaliveRunning = false;
+    private readonly object _ucsKeepaliveLock = new object();
+
     ///////////////////////////////////////////////////////////////////////////////////////////
     // ActiveProfile
     //
@@ -125,6 +128,7 @@ public class ProfileManager
 
         GlassContext.FocusTracker.Start();
         GlassContext.ISXGlassPipe.Send("new_profile");
+        SetUcsKeepaliveRunning(false);
         PushCommandState();
         PushRelayGroupState(profile.GetId());
         GlassContext.SignalBus.Subscribe<SignalSessionAdded>(OnSessionAdded);
@@ -177,7 +181,7 @@ public class ProfileManager
                 + " " + character.Server
                 + " " + character.DatabaseId);
 
-            int delay = rng.Next(1000, 3000);
+            int delay = rng.Next(200, 1000);
             await Task.Delay(delay);
         }
 
@@ -205,6 +209,7 @@ public class ProfileManager
         string message = "cmd_repeat_start " + keepalive.Id + " " + AllGroupTarget + " "
             + UcsKeepaliveIntervalMs + " 1";
         GlassContext.ISXGlassPipe.Send(message);
+        SetUcsKeepaliveRunning(true);
         DebugLog.Write(LogChannel.ISXGlass, "ProfileManager.StartUcsKeepalive: sent " + message, LogLevel.Trace);
     }
 
@@ -226,7 +231,66 @@ public class ProfileManager
 
         string message = "cmd_repeat_stop " + keepalive.Id + " " + AllGroupTarget;
         GlassContext.ISXGlassPipe.Send(message);
+        SetUcsKeepaliveRunning(false);
         DebugLog.Write(LogChannel.ISXGlass, "ProfileManager.StopUcsKeepalive: sent " + message, LogLevel.Trace);
+    }
+
+    ///////////////////////////////////////////////////////////////////////////////////////////
+    // SetUcsKeepaliveRunning
+    //
+    // Records whether the UCS keepalive is running.  Publishes SignalUcsKeepaliveChanged
+    // when the recorded state changes; nothing is published when it is already in that state.
+    //
+    // running:  True when the keepalive has been turned on, false when it has been turned off.
+    ///////////////////////////////////////////////////////////////////////////////////////////
+    private void SetUcsKeepaliveRunning(bool running)
+    {
+        bool changed = false;
+
+        lock (_ucsKeepaliveLock)
+        {
+            if (_ucsKeepaliveRunning != running)
+            {
+                _ucsKeepaliveRunning = running;
+                changed = true;
+            }
+        }
+
+        if (!changed)
+        {
+            DebugLog.Write(LogChannel.ISXGlass, "ProfileManager.SetUcsKeepaliveRunning: already running="
+                + running + ", nothing published.", LogLevel.Trace);
+            return;
+        }
+
+        DebugLog.Write(LogChannel.ISXGlass, "ProfileManager.SetUcsKeepaliveRunning: running=" + running
+            + ", publishing SignalUcsKeepaliveChanged.", LogLevel.Trace);
+        GlassContext.SignalBus.Publish(new SignalUcsKeepaliveChanged(running));
+    }
+
+    ///////////////////////////////////////////////////////////////////////////////////////////
+    // ToggleUcsKeepalive
+    //
+    // Turns the UCS keepalive off when it is running, and on when it is stopped.
+    ///////////////////////////////////////////////////////////////////////////////////////////
+    public void ToggleUcsKeepalive()
+    {
+        bool running;
+
+        lock (_ucsKeepaliveLock)
+        {
+            running = _ucsKeepaliveRunning;
+        }
+
+        if (running)
+        {
+            DebugLog.Write(LogChannel.ISXGlass, "ProfileManager.ToggleUcsKeepalive: running, stopping.", LogLevel.Trace);
+            StopUcsKeepalive();
+            return;
+        }
+
+        DebugLog.Write(LogChannel.ISXGlass, "ProfileManager.ToggleUcsKeepalive: stopped, starting.", LogLevel.Trace);
+        StartUcsKeepalive();
     }
 
     ///////////////////////////////////////////////////////////////////////////////////////////
@@ -565,9 +629,8 @@ public class ProfileManager
     ///////////////////////////////////////////////////////////////////////////////////////////
     // OnSessionAdded
     //
-    // Handles SignalSessionAdded.  When every character in the active profile has entered a
-    // zone, starts the UCS keepalive.  ISXGlass ignores a start for a repeat that is already
-    // running, so the start is sent on each signal once all characters are in.
+    // Handles SignalSessionAdded.  Starts the UCS keepalive whenever a character of the active
+    // profile enters a zone.  ISXGlass ignores a start for a repeat that is already running.
     //
     // signal:  The signal naming the character whose session was identified.
     ///////////////////////////////////////////////////////////////////////////////////////////
@@ -579,37 +642,10 @@ public class ProfileManager
         if (_activeProfile == null)
         {
             DebugLog.Write(LogChannel.Profiles, "ProfileManager.OnSessionAdded: no active profile, keepalive not started.",
-                LogLevel.Trace);
-            return;
-        }
-
-        if (GlassContext.SessionRegistry == null)
-        {
-            DebugLog.Write(LogChannel.Profiles, "ProfileManager.OnSessionAdded: no session registry, keepalive not started.",
                 LogLevel.Warn);
             return;
         }
 
-        foreach (SlotAssignment slot in _activeProfile.GetSlots())
-        {
-            Character? character = CharacterRepository.Instance.GetByDatabaseId(slot.DatabaseId);
-            if (character == null)
-            {
-                DebugLog.Write(LogChannel.Profiles, "ProfileManager.OnSessionAdded: no character for id="
-                    + slot.DatabaseId + ", keepalive not started.", LogLevel.Warn);
-                return;
-            }
-
-            if (!GlassContext.SessionRegistry.IsCharacterIdentified(character.Name))
-            {
-                DebugLog.Write(LogChannel.Profiles, "ProfileManager.OnSessionAdded: " + character.Name
-                    + " not yet in a zone, keepalive not started.", LogLevel.Trace);
-                return;
-            }
-        }
-
-        DebugLog.Write(LogChannel.Profiles, "ProfileManager.OnSessionAdded: all profile characters are in a zone.",
-            LogLevel.Trace);
         StartUcsKeepalive();
     }
 

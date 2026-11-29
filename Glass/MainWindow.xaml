@@ -78,6 +78,16 @@
                      Fill="Red"
                      Margin="16,0,6,0"/>
                     <TextBlock x:Name="GlassVideoStatusText" Text="GlassVideo: Not Connected"/>
+                    <StackPanel Orientation="Horizontal"
+                     Background="Transparent"
+                     Cursor="Hand"
+                     MouseLeftButtonUp="UcsKeepaliveStatus_MouseLeftButtonUp">
+                        <Ellipse x:Name="UcsKeepaliveStatusIndicator"
+                         Width="10" Height="10"
+                         Fill="Red"
+                         Margin="16,0,6,0"/>
+                        <TextBlock x:Name="UcsKeepaliveStatusText" Text="UCS Keepalive: Stopped"/>
+                    </StackPanel>
                 </StackPanel>
             </StatusBarItem>
             <StatusBarItem HorizontalAlignment="Right">

@@ -44,6 +44,7 @@ public class Session : IDisposable
     private readonly SoeStream _fromServer;
     private bool _established = false;
     private uint _ownZoneEntryCount = 0;
+    private bool _unidentifiedReported = false;
 
     ///////////////////////////////////////////////////////////////////////////////////////////////
     // Session (constructor)
@@ -183,6 +184,11 @@ public class Session : IDisposable
         get { return _ownZoneEntryCount; }
     }
 
+    public bool UnidentifiedReported
+    {
+        get { return _unidentifiedReported; }
+    }
+
     ///////////////////////////////////////////////////////////////////////////////////////////////
     // SetCharacter
     //
@@ -318,6 +324,20 @@ public class Session : IDisposable
             + " SOE session 0x" + sessionId.ToString("X8")
             + " key 0x" + sessionKey.ToString("X8")
             + " from " + StreamNames[fromStream], LogLevel.Trace);
+    }
+
+    ///////////////////////////////////////////////////////////////////////////////////////////////
+    // MarkUnidentifiedReported
+    //
+    // Records that this session has been reported as carrying traffic without being identified,
+    // so the report is written only once for the session.
+    ///////////////////////////////////////////////////////////////////////////////////////////////
+    public void MarkUnidentifiedReported()
+    {
+        _unidentifiedReported = true;
+
+        DebugLog.Write(LogChannel.Sessions, "Session.MarkUnidentifiedReported: " + Describe()
+            + " marked as reported", LogLevel.Trace);
     }
 
     ///////////////////////////////////////////////////////////////////////////////////////////////

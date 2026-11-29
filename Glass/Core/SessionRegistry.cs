@@ -270,8 +270,8 @@ public class SessionRegistry
     // IdentifySession
     //
     // Attaches the Character named by a player profile to the network session the profile
-    // arrived on, and fills in the ISXGlass session entry registered under that character's
-    // name so the two sides are linked.
+    // arrived on, and fills in the ISXGlass session entry for the character's account with the
+    // character's name, database id, local port, and session id, so the two sides are linked.
     //
     // character:    The character named in the player profile
     // metadata:     The profile packet's context, carrying the network session
@@ -297,34 +297,36 @@ public class SessionRegistry
 
         GlassContext.SignalBus.Publish(new SignalMembershipChanged(groupId, raidId));
 
+        string sessionName = "is" + character.AccountId;
+        bool found = false;
+
         lock (_lock)
         {
-            foreach (KeyValuePair<string, SessionEntry> pair in _sessions)
+            if (_sessions.TryGetValue(sessionName, out SessionEntry? entry))
             {
-                if (pair.Value.CharacterName != character.Name)
-                {
-                    continue;
-                }
-
-                pair.Value.LocalPort = metadata.LocalPort;
-                pair.Value.Id = metadata.Session.SessionId;
-                pair.Value.CharacterDatabaseId = character.DatabaseId;
-
-                DebugLog.Write(LogChannel.LowNetwork, "SessionRegistry.IdentifySession: session "
-                    + metadata.Session.SessionId + " on port " + metadata.LocalPort + " is character "
-                    + character.Name + ", ISXGlass session " + pair.Value.SessionName, LogLevel.Trace);
-
-                GlassContext.SignalBus.Publish(new SignalSessionAdded(metadata.Session.SessionId, character.Name));
-                DebugLog.Write(LogChannel.SignalBus, "SessionRegistry.IdentifySession: published SignalSessionAdded "
-                    + metadata.Session.SessionId + " for " + character.Name, LogLevel.Trace);
-
-                return;
+                entry.CharacterName = character.Name;
+                entry.CharacterDatabaseId = character.DatabaseId;
+                entry.LocalPort = metadata.LocalPort;
+                entry.Id = metadata.Session.SessionId;
+                found = true;
             }
         }
 
-        DebugLog.Write(LogChannel.LowNetwork, "SessionRegistry.IdentifySession: session " + metadata.Session.SessionId
-            + " is character " + character.Name + " but no ISXGlass session entry is registered for that character",
-            LogLevel.Warn);
+        if (!found)
+        {
+            DebugLog.Write(LogChannel.LowNetwork, "SessionRegistry.IdentifySession: session " + metadata.Session.SessionId
+                + " is character " + character.Name + " but no ISXGlass session " + sessionName
+                + " is registered for that character's account", LogLevel.Warn);
+            return;
+        }
+
+        DebugLog.Write(LogChannel.LowNetwork, "SessionRegistry.IdentifySession: session "
+            + metadata.Session.SessionId + " on port " + metadata.LocalPort + " is character "
+            + character.Name + ", ISXGlass session " + sessionName, LogLevel.Trace);
+
+        GlassContext.SignalBus.Publish(new SignalSessionAdded(metadata.Session.SessionId, character.Name));
+        DebugLog.Write(LogChannel.SignalBus, "SessionRegistry.IdentifySession: published SignalSessionAdded "
+            + metadata.Session.SessionId + " for " + character.Name, LogLevel.Trace);
     }
 
     ///////////////////////////////////////////////////////////////////////////////////////////////

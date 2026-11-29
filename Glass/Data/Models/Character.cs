@@ -113,6 +113,7 @@ public class Character : Entity
     public bool Progression { get; set; }
     public string Server { get; set; } = string.Empty;
     public List<RelayGroup> RelayGroups { get; set; } = new();
+    public DateTime? LastObserved { get; set; }         // when this character's data was last seen on the network
 
     public uint? Level { get; set; }
     public uint? PracticePoints { get; set; }

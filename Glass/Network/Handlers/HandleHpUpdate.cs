@@ -75,8 +75,8 @@ public class HandleHpUpdate : OpcodeHandler
     // Stores the current and maximum HP from an HP update into the entity the update concerns,
     // found by its spawn id in the session's zone, and passes the stored HP to the healing
     // coordinator.  Only a message whose destination is the entity, or the entity's owner for a
-    // companion, is processed.  A message to a character about itself omits the worn HP bonus,
-    // so the stored bonus is added to both values; a companion's values are stored as received.
+    // companion, is processed.  A message to a character about itself omits the worn HP bonus for current hp,
+    // so the worn bonus is added back in; a companion's values are stored as received.
     //
     // data:      The payload of the update.
     // metadata:  The packet's metadata, carrying its session and receiving character.
@@ -125,7 +125,7 @@ public class HandleHpUpdate : OpcodeHandler
                     return;
                 }
 
-                character.MaxHP = wireMaxHP + (uint)wornHP;
+                character.MaxHP = wireMaxHP;
                 character.CurrentHP = wireCurrentHP + wornHP;
                 DebugLog.Write(LogChannel.Opcodes, _opcodeName + ".HandleZoneToClient: '" + character.Name
                     + "' reported to itself, worn HP bonus " + wornHP + " added: current " + character.CurrentHP

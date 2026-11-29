@@ -77,11 +77,12 @@ public partial class MainWindow : Window
 
         GlassContext.BufferPool = new BufferPool(
             new uint[] { 16, 64, 256, 512, 640, 768, 1024, 2048, 16384, 65536, 262144, 524288 },
-            new uint[] { 1000, 10000, 10000, 2000, 8000, 8000, 1000, 1000, 1000, 20, 20, 20 });
+            new uint[] { 1000, 10000, 10000, 2000, 8000, 8000, 2000, 2000, 2000, 30, 30, 20 });
         GcMonitor.Start(5);
 
         GlassContext.SignalBus = new SignalBus();
         GlassContext.PacketBus = new PacketBus();
+        GlassContext.SignalBus.Subscribe<SignalUcsKeepaliveChanged>(OnUcsKeepaliveChanged);
 
         ProtocolStackBootstrap.Initialize();
         GlassContext.SessionRegistry.AllSessionsDisconnected += OnAllSessionsDisconnected;
@@ -181,6 +182,45 @@ public partial class MainWindow : Window
             ? new SolidColorBrush(Colors.LimeGreen)
             : new SolidColorBrush(Colors.Red);
         GlassVideoStatusText.Text = connected ? "GlassVideo: Connected" : "GlassVideo: Not Connected";
+    }
+
+    //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+    // OnUcsKeepaliveChanged
+    //
+    // Handles SignalUcsKeepaliveChanged.  Queues an update of the UCS keepalive status indicator
+    // to the UI thread: green with "UCS Keepalive: Running" when the keepalive is on, red with
+    // "UCS Keepalive: Stopped" when it is off.
+    //
+    // signal:  The signal carrying the new keepalive state.
+    //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+    private void OnUcsKeepaliveChanged(SignalUcsKeepaliveChanged signal)
+    {
+        bool running = signal.Running;
+        DebugLog.Write(LogChannel.General, "MainWindow.OnUcsKeepaliveChanged: running=" + running
+            + ", queueing indicator update.", LogLevel.Trace);
+
+        Dispatcher.BeginInvoke(new Action(() =>
+        {
+            UcsKeepaliveStatusIndicator.Fill = running
+                ? new SolidColorBrush(Colors.LimeGreen)
+                : new SolidColorBrush(Colors.Red);
+            UcsKeepaliveStatusText.Text = running ? "UCS Keepalive: Running" : "UCS Keepalive: Stopped";
+        }));
+    }
+
+    //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+    // UcsKeepaliveStatus_MouseLeftButtonUp
+    //
+    // Handles a click on the UCS keepalive status indicator.  Toggles the UCS keepalive.
+    //
+    // sender:  The status bar panel holding the indicator.
+    // e:       Mouse event arguments; not inspected.
+    //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+    private void UcsKeepaliveStatus_MouseLeftButtonUp(object sender, System.Windows.Input.MouseButtonEventArgs e)
+    {
+        DebugLog.Write(LogChannel.General, "MainWindow.UcsKeepaliveStatus_MouseLeftButtonUp: toggling UCS keepalive.",
+            LogLevel.Trace);
+        GlassContext.ProfileManager.ToggleUcsKeepalive();
     }
 
     //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

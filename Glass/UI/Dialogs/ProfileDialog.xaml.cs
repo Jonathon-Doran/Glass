@@ -9,6 +9,7 @@ using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Data;
 using System.Windows.Input;
 using System.Windows.Media;
 
@@ -31,6 +32,8 @@ public partial class ProfileDialog : Window
     private int? _selectedLayoutId;
     private bool _initialized = false;
     private bool _profileSaved = false;
+    private string _characterSortPath = "Character.AccountId";
+    private ListSortDirection _characterSortDirection = ListSortDirection.Ascending;
 
     //////////////////////////////////////////////////////////////////////////////////////////////////////////////
     /// ProfileDialog
@@ -234,7 +237,86 @@ public partial class ProfileDialog : Window
                 IsSelected = selectedIds.Contains(c.DatabaseId)
             })
             .ToList();
+        ApplyCharacterSort();
         ValidateSave();
+    }
+
+    //////////////////////////////////////////////////////////////////////////////////////////////////////////////
+    // ApplyCharacterSort
+    //
+    // Sorts the character list on the Character Selection tab by _characterSortPath in _characterSortDirection.
+    // When the sort is not by name, name ascending is the second key.  Nothing is sorted when the list has no
+    // items source.
+    //////////////////////////////////////////////////////////////////////////////////////////////////////////////
+    private void ApplyCharacterSort()
+    {
+        if (CharactersListView.ItemsSource == null)
+        {
+            DebugLog.Write(LogChannel.Profiles, "ProfileDialog.ApplyCharacterSort: no items source, nothing sorted.",
+                LogLevel.Trace);
+            return;
+        }
+
+        ICollectionView view = CollectionViewSource.GetDefaultView(CharactersListView.ItemsSource);
+        using (view.DeferRefresh())
+        {
+            view.SortDescriptions.Clear();
+            view.SortDescriptions.Add(new SortDescription(_characterSortPath, _characterSortDirection));
+
+            if (_characterSortPath != "Character.Name")
+            {
+                view.SortDescriptions.Add(new SortDescription("Character.Name", ListSortDirection.Ascending));
+            }
+        }
+
+        DebugLog.Write(LogChannel.Profiles, "ProfileDialog.ApplyCharacterSort: sorted by " + _characterSortPath
+            + " " + _characterSortDirection + ".", LogLevel.Trace);
+    }
+
+    //////////////////////////////////////////////////////////////////////////////////////////////////////////////
+    // CharactersListView_HeaderClick
+    //
+    // Handles a click on a column header of the character list on the Character Selection tab.  Sorts by the
+    // clicked column, ascending; a second click on the column already sorted reverses the direction.  A header
+    // whose column has no display binding is ignored.
+    //
+    // sender:  The list view that raised the event.
+    // e:       Event arguments; the original source is the clicked header.
+    //////////////////////////////////////////////////////////////////////////////////////////////////////////////
+    private void CharactersListView_HeaderClick(object sender, RoutedEventArgs e)
+    {
+        GridViewColumnHeader? header = e.OriginalSource as GridViewColumnHeader;
+        if ((header == null) || (header.Column == null))
+        {
+            DebugLog.Write(LogChannel.Profiles, "ProfileDialog.CharactersListView_HeaderClick: click was not on a "
+                + "column header, ignored.", LogLevel.Trace);
+            return;
+        }
+
+        Binding? binding = header.Column.DisplayMemberBinding as Binding;
+        if (binding == null)
+        {
+            DebugLog.Write(LogChannel.Profiles, "ProfileDialog.CharactersListView_HeaderClick: column '"
+                + header.Column.Header + "' has no display binding, ignored.", LogLevel.Trace);
+            return;
+        }
+
+        string path = binding.Path.Path;
+        if (path == _characterSortPath)
+        {
+            _characterSortDirection = (_characterSortDirection == ListSortDirection.Ascending)
+                ? ListSortDirection.Descending
+                : ListSortDirection.Ascending;
+        }
+        else
+        {
+            _characterSortPath = path;
+            _characterSortDirection = ListSortDirection.Ascending;
+        }
+
+        DebugLog.Write(LogChannel.Profiles, "ProfileDialog.CharactersListView_HeaderClick: sorting by " + path
+            + " " + _characterSortDirection + ".", LogLevel.Trace);
+        ApplyCharacterSort();
     }
 
     //////////////////////////////////////////////////////////////////////////////////////////////////////////////

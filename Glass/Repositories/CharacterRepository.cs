@@ -6,6 +6,7 @@ using Glass.World;
 using Microsoft.Data.Sqlite;
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
@@ -74,8 +75,8 @@ public class CharacterRepository
     //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
     // Load
     //
-    // Loads characters from the database into the cache. Idempotent: characters already cached
-    // are skipped, not re-read or duplicated.
+    // Loads characters from the database into the cache, one character at a time.  Idempotent: characters already
+    // cached are skipped, not re-read or duplicated.
     //
     // Cold path. Two usage modes:
     //   - Load(null) or Load() : loads all characters in the Characters table.
@@ -85,98 +86,176 @@ public class CharacterRepository
     //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
     public void Load(List<DatabaseId>? databaseIds = null)
     {
-        using SqliteConnection conn = Database.Instance.Connect();
-        conn.Open();
-
         // Resolve the full id list when no list was supplied.
         if (databaseIds == null)
         {
             databaseIds = new List<DatabaseId>();
+
+            using SqliteConnection conn = Database.Instance.Connect();
+            conn.Open();
+
             using SqliteCommand idsCmd = conn.CreateCommand();
             idsCmd.CommandText = "SELECT id FROM Characters";
             using SqliteDataReader idsReader = idsCmd.ExecuteReader();
             while (idsReader.Read())
             {
-                databaseIds.Add((DatabaseId) (uint) idsReader.GetInt32(0));
+                databaseIds.Add((DatabaseId)(uint)idsReader.GetInt32(0));
             }
+
+            DebugLog.Write(LogChannel.Database, "CharacterRepository.Load: no id list given, " + databaseIds.Count
+                + " ids in Characters.", defaultLoglevel);
         }
 
-        // Filter to ids not already cached.
-        List<DatabaseId> missingIds = new List<DatabaseId>();
-        foreach (DatabaseId candidateId in databaseIds)
+        foreach (DatabaseId databaseId in databaseIds)
         {
-            if (!_charactersByDatabaseId.ContainsKey(candidateId))
-            {
-                missingIds.Add(candidateId);
-            }
+            LoadById(databaseId);
         }
 
-        if (missingIds.Count == 0)
+        DebugLog.Write(LogChannel.Database, "CharacterRepository.Load: processed " + databaseIds.Count
+            + " ids, " + _characters.Count + " characters cached.", defaultLoglevel);
+    }
+
+    //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+    // LoadById
+    //
+    // Reads the character row with the given database id and adds the character to the cache: the character list,
+    // the dictionaries keyed by database id, by EntityId when he has one, and by character id and name when he has a
+    // character id.  His spells are loaded with him.  A character already cached is not read again.
+    //
+    // databaseId:  The database id (Characters.id) of the character.
+    //
+    // Returns the cached character, or null when the database has no row with that id.
+    //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+    private Character? LoadById(DatabaseId databaseId)
+    {
+        if (_charactersByDatabaseId.TryGetValue(databaseId, out Character? cached))
         {
-            return;
+            DebugLog.Write(LogChannel.Database, "CharacterRepository.LoadById: databaseId=" + databaseId
+                + " already cached as '" + cached.Name + "'.", defaultLoglevel);
+            return cached;
         }
 
-        // Build the WHERE id IN (...) clause with parameter placeholders.
-        string idPlaceholders = string.Join(",", missingIds.Select((_, index) => "@id" + index));
-
-        using SqliteCommand cmd = conn.CreateCommand();
-        cmd.CommandText = @"
-        SELECT id, name, class, account_id, progression, server,
-               level, practice_points, max_hp, max_mana,
-               strength, stamina, charisma, dexterity,
-               intelligence, agility, wisdom,
-               platinum, gold, silver, copper, current_zone,
-               character_id
-        FROM Characters
-        WHERE id IN (" + idPlaceholders + @")
-        ORDER BY account_id, name";
-
-        for (int parameterIndex = 0; parameterIndex < missingIds.Count; parameterIndex++)
+        Character? character = null;
         {
-            cmd.Parameters.AddWithValue("@id" + parameterIndex, missingIds[parameterIndex].Value);
+            using SqliteConnection conn = Database.Instance.Connect();
+            conn.Open();
+
+            using SqliteCommand cmd = conn.CreateCommand();
+            cmd.CommandText = @"
+            SELECT id, name, class, account_id, progression, server,
+                   level, practice_points, max_hp, max_mana,
+                   strength, stamina, charisma, dexterity,
+                   intelligence, agility, wisdom,
+                   platinum, gold, silver, copper, current_zone,
+                   character_id, last_observed
+            FROM Characters
+            WHERE id = @id";
+            cmd.Parameters.AddWithValue("@id", databaseId.Value);
+
+            using SqliteDataReader reader = cmd.ExecuteReader();
+            if (reader.Read())
+            {
+                character = ReadCharacterRow(reader);
+            }
         }
 
-        using SqliteDataReader reader = cmd.ExecuteReader();
-        while (reader.Read())
+        if (character == null)
         {
-            Character character = ReadCharacterRow(reader);
-            CharacterSpellGateway.Instance.LoadSpells(character);
-            _characters.Add(character);
-            _charactersByDatabaseId[(DatabaseId) (uint) character.DatabaseId] = character;
-            if (character.EntityId.Exists)
-            {
-                _charactersByEntityId[character.EntityId] = character;
-            }
-            else
-            {
-                DebugLog.Write(LogChannel.Database, "CharacterRepository.Load: '" + character.Name
-                    + "' has no entityId, not added to the dictionary keyed by EntityId.", LogLevel.Warn);
-            }
-
-
-            DebugLog.Write(LogChannel.General, "Loaded character " + character.Name, defaultLoglevel);
-
-            if (character.CharacterId.Exists)
-            {
-                if (_charactersByCharacterId.TryGetValue(character.CharacterId, out Character? existing))
-                {
-                    DebugLog.Write(LogChannel.Database, "CharacterRepository.Load: characterId="
-                        + character.CharacterId + " is already indexed for '" + existing.Name
-                        + "', replacing it with '" + character.Name + "'", LogLevel.Warn);
-                }
-
-                _charactersByCharacterId[character.CharacterId] = character;
-                _characterIdsByName[character.Name] = character.CharacterId;
-
-                DebugLog.Write(LogChannel.Database, "CharacterRepository.Load: indexed '" + character.Name
-                    + "' by characterId=" + character.CharacterId, defaultLoglevel);
-            }
-            else
-            {
-                DebugLog.Write(LogChannel.Database, "CharacterRepository.Load: '" + character.Name
-                    + "' has no character id, not indexed by character id", defaultLoglevel);
-            }
+            DebugLog.Write(LogChannel.Database, "CharacterRepository.LoadById: no database row for databaseId="
+                + databaseId + ", nothing loaded.", defaultLoglevel);
+            return null;
         }
+
+        CharacterSpellGateway.Instance.LoadSpells(character);
+        _characters.Add(character);
+        _charactersByDatabaseId[character.DatabaseId] = character;
+
+        if (character.EntityId.Exists)
+        {
+            _charactersByEntityId[character.EntityId] = character;
+        }
+        else
+        {
+            DebugLog.Write(LogChannel.Database, "CharacterRepository.LoadById: '" + character.Name
+                + "' has no entityId, not added to the dictionary keyed by EntityId.", LogLevel.Warn);
+        }
+
+        DebugLog.Write(LogChannel.Database, "CharacterRepository.LoadById: loaded '" + character.Name
+            + "' databaseId=" + character.DatabaseId + ".", defaultLoglevel);
+
+        if (character.CharacterId.Exists)
+        {
+            if (_charactersByCharacterId.TryGetValue(character.CharacterId, out Character? existing))
+            {
+                DebugLog.Write(LogChannel.Database, "CharacterRepository.LoadById: characterId="
+                    + character.CharacterId + " is already indexed for '" + existing.Name
+                    + "', replacing it with '" + character.Name + "'", LogLevel.Warn);
+            }
+
+            _charactersByCharacterId[character.CharacterId] = character;
+            _characterIdsByName[character.Name] = character.CharacterId;
+
+            DebugLog.Write(LogChannel.Database, "CharacterRepository.LoadById: indexed '" + character.Name
+                + "' by characterId=" + character.CharacterId, defaultLoglevel);
+        }
+        else
+        {
+            DebugLog.Write(LogChannel.Database, "CharacterRepository.LoadById: '" + character.Name
+                + "' has no character id, not indexed by character id", defaultLoglevel);
+        }
+
+        return character;
+    }
+
+    //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+    // LoadCharacter
+    //
+    // Returns the character with the given name on the given server, loading him from the database into the cache
+    // when he is not already cached.  Names and servers are compared without regard to letter case.  No row is
+    // created; when the database has no such character, nothing is loaded.
+    //
+    // server:  The server the character is on.
+    // name:    The character name.
+    //
+    // Returns the cached character, or null when the database has no character with that name on that server.
+    //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+    public Character? LoadCharacter(string server, string name)
+    {
+        Character? cached = _characters.FirstOrDefault(c =>
+            string.Equals(c.Server, server, StringComparison.OrdinalIgnoreCase) &&
+            string.Equals(c.Name, name, StringComparison.OrdinalIgnoreCase));
+
+        if (cached != null)
+        {
+            DebugLog.Write(LogChannel.Database, "CharacterRepository.LoadCharacter: '" + name + "' on '" + server
+                + "' already cached, databaseId=" + cached.DatabaseId + ".", defaultLoglevel);
+            return cached;
+        }
+
+        object? result;
+        {
+            using SqliteConnection conn = Database.Instance.Connect();
+            conn.Open();
+
+            using SqliteCommand cmd = conn.CreateCommand();
+            cmd.CommandText = "SELECT id FROM Characters WHERE name = @name COLLATE NOCASE AND server = @server COLLATE NOCASE";
+            cmd.Parameters.AddWithValue("@name", name);
+            cmd.Parameters.AddWithValue("@server", server);
+            result = cmd.ExecuteScalar();
+        }
+
+        if (result == null)
+        {
+            DebugLog.Write(LogChannel.Database, "CharacterRepository.LoadCharacter: no database row for '" + name
+                + "' on '" + server + "', nothing loaded.", defaultLoglevel);
+            return null;
+        }
+
+        DatabaseId databaseId = (DatabaseId)Convert.ToUInt32(result);
+        DebugLog.Write(LogChannel.Database, "CharacterRepository.LoadCharacter: '" + name + "' on '" + server
+            + "' is databaseId=" + databaseId + ", loading.", defaultLoglevel);
+
+        return LoadById(databaseId);
     }
 
     //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -222,6 +301,8 @@ public class CharacterRepository
 
             ZoneId = reader.IsDBNull(21) ? ZoneId.None : (ZoneId) (uint)reader.GetInt32(21),
             CharacterId = reader.IsDBNull(22) ? CharacterId.None : (CharacterId)(uint)reader.GetInt64(22),
+            LastObserved = reader.IsDBNull(23) ? null : DateTime.ParseExact(reader.GetString(23),
+                "yyyy-MM-dd HH:mm:ss.fff", CultureInfo.InvariantCulture),
             EntityId = EntityRepository.Instance.IssueId(EntityType.Character)
         };
 
@@ -330,7 +411,8 @@ public class CharacterRepository
                 silver = @silver,
                 copper = @copper,
                 current_zone = @currentZone,
-                character_id = @characterId
+                character_id = @characterId,
+                last_observed = @lastObserved
             WHERE id = @id";
 
         cmd.Parameters.AddWithValue("@name", character.Name);
@@ -358,6 +440,9 @@ public class CharacterRepository
         cmd.Parameters.AddWithValue("@copper",   character.Copper.HasValue   ? character.Copper.Value   : DBNull.Value);
         cmd.Parameters.AddWithValue("@currentZone", character.ZoneId.Exists ? character.ZoneId.Value : DBNull.Value);
         cmd.Parameters.AddWithValue("@characterId", character.CharacterId.Exists ? character.CharacterId.Value : DBNull.Value);
+        cmd.Parameters.AddWithValue("@lastObserved", character.LastObserved.HasValue
+            ? character.LastObserved.Value.ToString("yyyy-MM-dd HH:mm:ss.fff", CultureInfo.InvariantCulture)
+            : DBNull.Value);
         cmd.Parameters.AddWithValue("@id", character.DatabaseId.Value);
 
         cmd.ExecuteNonQuery();

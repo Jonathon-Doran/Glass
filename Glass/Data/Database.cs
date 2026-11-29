@@ -552,6 +552,10 @@ public class Database
         {
             ApplyMigration(conn, 77, Migration_077);
         }
+        if (version < 78)
+        {
+            ApplyMigration(conn, 78, Migration_078);
+        }
     }
 
     private int GetSchemaVersion()
@@ -2072,6 +2076,10 @@ public class Database
             spell_id        INTEGER NOT NULL,                       -- 4294967295 (0xFFFFFFFF) for an empty gem
             PRIMARY KEY (character_id, gem_index)
         );
+    ";
+
+    private const string Migration_078 = @"
+        ALTER TABLE Characters ADD COLUMN last_observed TEXT;
     ";
 
     //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
