@@ -1,5 +1,6 @@
 ﻿using Glass.Controls;
 using Glass.Core.Logging;
+using Glass.Core.Signals;
 using Glass.Data.Models;
 using Glass.Data.Repositories;
 using Glass.Input;
@@ -12,7 +13,8 @@ namespace Glass.Core;
 //
 // Owns all keyboard activity for the active profile.
 // Creates and manages HidKeyInput, routes key events to commands based on
-// the active page per device instance, and manages OSD windows.
+// the active page per device instance, and publishes the signals that keyboard
+// page displays draw from.
 //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 public class KeyboardManager
 {
@@ -32,9 +34,6 @@ public class KeyboardManager
     // Commands keyed by command ID
     private readonly Dictionary<int, Command> _commandCache = new();
 
-    // OSD windows keyed by device instance
-    private readonly Dictionary<HidDeviceInstance, KeyboardOsdWindow> _osdWindows = new();
-
     // Raised for every key state change from any device, regardless of profile state.
     // Allows test/diagnostic UI to observe raw key activity.
     public event EventHandler<HidKeyEventArgs>? KeyEvent;
@@ -48,42 +47,25 @@ public class KeyboardManager
     //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
     // KeyboardManager
     //
-    // Creates the HidManager, which discovers connected devices, subscribes
-    // to its key events, and creates a hidden OSD window for every
-    // discovered device instance.  Nothing is started here — Start handles
-    // lifecycle.
+    // Creates the HidManager, which discovers connected devices, and subscribes to its key events.  Nothing is started
+    // here; Start handles the device lifecycle.
     //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
     public KeyboardManager()
     {
         _hidManager.KeyStateChanged += OnKeyStateChanged;
-
-        // Note that HidManager performed the initial enuemration of devices.
-        foreach (HidDeviceInstance instance in _hidManager.GetConnectedInstances())
-        {
-            CreateOsdWindow(instance);
-        }
-
-        DebugLog.Write(LogChannel.Input, $"KeyboardManager: initialized, {_osdWindows.Count} OSD window(s).", defaultLoglevel);
+        DebugLog.Write(LogChannel.Input, "KeyboardManager: initialized.", defaultLoglevel);
     }
 
     //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
     // Shutdown
     //
-    // Closes and releases all OSD windows.  This is the end of device
-    // lifetime — the windows cannot be shown again after this.
+    // Stops the device lifecycle.  This is the end of the manager's lifetime.
     //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
     public void Shutdown()
     {
-        DebugLog.Write(LogChannel.Input, $"KeyboardManager.Shutdown: closing {_osdWindows.Count} OSD window(s).", defaultLoglevel);
+        DebugLog.Write(LogChannel.Input, "KeyboardManager.Shutdown: shutting down.", defaultLoglevel);
 
         Stop();
-
-        foreach (KeyboardOsdWindow osd in _osdWindows.Values)
-        {
-            osd.Close();
-        }
-
-        _osdWindows.Clear();
 
         DebugLog.Write(LogChannel.Input, "KeyboardManager.Shutdown: complete.", defaultLoglevel);
     }
@@ -162,92 +144,64 @@ public class KeyboardManager
     //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
     // UnloadProfile
     //
-    // Clears all cached profile data and empties and hides the OSD windows.
-    // The windows survive — they belong to the devices, not the profile.
+    // Clears all cached profile data and publishes SignalKeyboardPagesUnloaded, so every keyboard page display is
+    // emptied and hidden.
     //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
     public void UnloadProfile()
     {
         DebugLog.Write(LogChannel.Profiles, "KeyboardManager.UnloadProfile: unloading.", defaultLoglevel);
-
-        foreach (KeyboardOsdWindow osd in _osdWindows.Values)
-        {
-            osd.SetPage(string.Empty, new Dictionary<string, KeyDisplay>());
-            osd.Hide();
-        }
 
         _activePages.Clear();
         _pageCache.Clear();
         _bindingCache.Clear();
         _commandCache.Clear();
 
-        DebugLog.Write(LogChannel.Profiles, "KeyboardManager.UnloadProfile: complete.", defaultLoglevel);
+        GlassContext.SignalBus.Publish(new SignalKeyboardPagesUnloaded());
+
+        DebugLog.Write(LogChannel.Profiles, "KeyboardManager.UnloadProfile: complete, pages unloaded signal published.",
+            defaultLoglevel);
     }
 
     //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
     // ToggleOsd
     //
-    // Shows or hides the OSD window for the given device instance.  On show,
-    // pushes the instance's active page data if a profile is loaded.
+    // Publishes the device instance's active page when a profile is loaded, then publishes SignalKeyboardOsdToggled,
+    // so the instance's page display is shown with current content, or hidden.
     //
-    // instance:  The device instance whose OSD to toggle
+    // instance:  The device instance whose OSD chord was pressed
     //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
     public void ToggleOsd(HidDeviceInstance instance)
     {
         DebugLog.Write(LogChannel.Input, $"KeyboardManager.ToggleOsd: {instance}.", defaultLoglevel);
 
-        if (!_osdWindows.TryGetValue(instance, out KeyboardOsdWindow? osd))
-        {
-            DebugLog.Write(LogChannel.Input, $"KeyboardManager.ToggleOsd: no OSD for {instance}.", LogLevel.Warn);
-            return;
-        }
-
-        bool visible = osd.ToggleVisibility();
-
-        if (visible && _activePages.TryGetValue(instance, out KeyPage? page))
+        if (_activePages.TryGetValue(instance, out KeyPage? page))
         {
             PushOsdData(instance, page);
         }
-    }
-
-    //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-    // CreateOsdWindow
-    //
-    // Creates a hidden, empty OSD window for the given device instance.
-    // Content arrives later via PushOsdData when a profile is loaded.
-    //
-    // instance:  The device instance the window belongs to
-    //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-    private void CreateOsdWindow(HidDeviceInstance instance)
-    {
-        if (_osdWindows.ContainsKey(instance))
+        else
         {
-            DebugLog.Write(LogChannel.Input, $"KeyboardManager.CreateOsdWindow: window already exists for {instance}, ignoring.", LogLevel.Warn);
-            return;
+            DebugLog.Write(LogChannel.Input, $"KeyboardManager.ToggleOsd: no active page for {instance}, toggling "
+                + "without page data.", defaultLoglevel);
         }
 
-        KeyboardOsdWindow osd = new KeyboardOsdWindow(instance.Type);
-        _osdWindows[instance] = osd;
-
-        DebugLog.Write(LogChannel.Input, $"KeyboardManager.CreateOsdWindow: created for {instance}.", defaultLoglevel);
+        GlassContext.SignalBus.Publish(new SignalKeyboardOsdToggled(instance));
     }
 
     //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
     // PushOsdData
     //
-    // Builds a KeyDisplay dictionary for the given page and pushes it to the OSD window.
+    // Builds a KeyDisplay dictionary for the given page and publishes it in SignalKeyboardPageChanged.  A page with no
+    // cached bindings is not published.
     //
     // instance:  The device instance
     // page:      The page to display
     //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
     private void PushOsdData(HidDeviceInstance instance, KeyPage page)
     {
-        if (!_osdWindows.TryGetValue(instance, out KeyboardOsdWindow? osd))
-        {
-            return;
-        }
-
         if (!_bindingCache.TryGetValue(page.Id, out List<KeyBinding>? bindings))
         {
+            DebugLog.Write(LogChannel.Input, $"KeyboardManager.PushOsdData: no bindings cached for page='{page.Name}', "
+                + "nothing published.", LogLevel.Warn);
             return;
         }
 
@@ -272,19 +226,20 @@ public class KeyboardManager
             };
         }
 
-        osd.SetPage(page.Name, keys);
+        GlassContext.SignalBus.Publish(new SignalKeyboardPageChanged(instance, page.Name, keys));
 
-        DebugLog.Write(LogChannel.Input, $"KeyboardManager.PushOsdData: pushed {keys.Count} keys for page='{page.Name}'.", defaultLoglevel);
+        DebugLog.Write(LogChannel.Input, $"KeyboardManager.PushOsdData: published {keys.Count} keys for "
+            + $"page='{page.Name}' on {instance}.", defaultLoglevel);
     }
 
     //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
     // OnKeyStateChanged
     //
     // Fires for every key state change from any device.  Raises the raw
-    // KeyEvent for diagnostic observers, forwards the raw press state to the
-    // instance's OSD window for the key-down visual, then routes the event
-    // through the instance's chord detector, which either fires a chord or
-    // passes the event on to DispatchKey for normal bind execution.
+    // KeyEvent for diagnostic observers, publishes SignalKeyboardKeyStateChanged
+    // for the key-down visual, then routes the event through the instance's
+    // chord detector, which either fires a chord or passes the event on to
+    // DispatchKey for normal bind execution.
     //
     // sender:  The HidManager that raised the event
     // e:       The key event, carrying key name, press state, and device instance
@@ -301,14 +256,7 @@ public class KeyboardManager
 
         HidDeviceInstance instance = e.Device.Value;
 
-        if (_osdWindows.TryGetValue(instance, out KeyboardOsdWindow? osd))
-        {
-            osd.SetKeyDown(e.KeyName, e.IsPressed);
-        }
-        else
-        {
-            DebugLog.Write(LogChannel.Input, $"KeyboardManager.OnKeyStateChanged: no OSD window for {instance}, skipping key visual.", defaultLoglevel);
-        }
+        GlassContext.SignalBus.Publish(new SignalKeyboardKeyStateChanged(instance, e.KeyName, e.IsPressed));
 
         ChordDetector detector = GetOrCreateChordDetector(instance);
         detector.HandleKey(e);
@@ -509,7 +457,7 @@ public class KeyboardManager
     //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
     // UpdateKeyToggleState
     //
-    // Updates the OSD key display to reflect the current toggle state of a binding.
+    // Publishes the current toggle state of a binding in SignalKeyboardToggleChanged.
     //
     // instance:  The device instance
     // binding:   The binding whose toggle state has changed
@@ -517,12 +465,6 @@ public class KeyboardManager
     private void UpdateKeyToggleState(HidDeviceInstance instance, KeyBinding binding)
     {
         DebugLog.Write(LogChannel.Input, $"KeyboardManager.UpdateKeyToggleState: key='{binding.Key}' isToggled={binding.IsToggled}.", defaultLoglevel);
-
-        if (!_osdWindows.TryGetValue(instance, out KeyboardOsdWindow? osd))
-        {
-            DebugLog.Write(LogChannel.Input, $"KeyboardManager.UpdateKeyToggleState: no OSD for {instance}.", defaultLoglevel);
-            return;
-        }
 
         string label = string.Empty;
         if (binding.CommandId.HasValue && _commandCache.TryGetValue(binding.CommandId.Value, out Command? command))
@@ -538,7 +480,7 @@ public class KeyboardManager
             IsPressed = binding.IsToggled
         };
 
-        osd.UpdateKey(keyDisplay);
+        GlassContext.SignalBus.Publish(new SignalKeyboardToggleChanged(instance, keyDisplay));
     }
 
     //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

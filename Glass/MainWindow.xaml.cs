@@ -9,20 +9,12 @@ using Glass.Data.Models;
 using Glass.Data.Repositories;
 using Glass.Input;
 using Glass.Network.Capture;
-using Glass.Network.Client;
 using Glass.Network.Protocol;
-using Glass.Network.Protocol.Fields;
-using ModernWpf.Controls;
-using System.Drawing;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Interop;
 using System.Windows.Media;
-using System.Xml.Linq;
-using static Glass.Network.Protocol.SoeConstants;
-using static System.Reflection.Metadata.BlobBuilder;
 
 namespace Glass;
 
@@ -30,6 +22,8 @@ public partial class MainWindow : Window
 {
     [DllImport("user32.dll")]
     static extern IntPtr FindWindow(string lpClassName, string lpWindowName);
+    private BarMonitorWindow? _barMonitorWindow = null;
+    private KeyboardOsdHost? _keyboardOsdHost = null;
 
     //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
     // MainWindow
@@ -90,13 +84,41 @@ public partial class MainWindow : Window
         GcMonitor.Start(5);
     }
 
-    /////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+    //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
     // Window_Loaded
     //
-    // Called when the main window has finished loading.
+    // Brings up the display for keyboard OSDs and agent output.  When the BarMonitorPnpId setting holds a value, the bar
+    // monitor window is opened; if it cannot be placed on the bar monitor, it is closed.  When there is no bar monitor
+    // window, the keyboard OSDs are shown as standalone windows instead.
+    //
+    // sender:  The main window.
+    // e:       Event data, unused.
     //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
     private void Window_Loaded(object sender, RoutedEventArgs e)
     {
+        string pnpId = Properties.Settings.Default.BarMonitorPnpId;
+        if (string.IsNullOrWhiteSpace(pnpId))
+        {
+            DebugLog.Write(LogChannel.UI, "MainWindow.Window_Loaded: BarMonitorPnpId is empty, no bar monitor on this "
+                + "machine; keyboard OSDs shown as windows.", LogLevel.Trace);
+            _keyboardOsdHost = new KeyboardOsdHost(device => new KeyboardOsdWindow(device.Type));
+            return;
+        }
+
+        BarMonitorWindow barMonitor = new BarMonitorWindow();
+        barMonitor.Show();
+        if (!barMonitor.IsPlaced)
+        {
+            barMonitor.Close();
+            DebugLog.Write(LogChannel.UI, "MainWindow.Window_Loaded: bar monitor window for PnP id '" + pnpId
+                + "' could not be placed and was closed; keyboard OSDs shown as windows.", LogLevel.Warn);
+            _keyboardOsdHost = new KeyboardOsdHost(device => new KeyboardOsdWindow(device.Type));
+            return;
+        }
+
+        _barMonitorWindow = barMonitor;
+        DebugLog.Write(LogChannel.UI, "MainWindow.Window_Loaded: bar monitor window opened for PnP id '" + pnpId
+            + "'.", LogLevel.Trace);
     }
 
     //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -107,13 +129,29 @@ public partial class MainWindow : Window
     private async void Window_Closing(object sender, System.ComponentModel.CancelEventArgs e)
     {
         DebugLog.Write(LogChannel.General, "MainWindow.Window_Closing: shutting down.", LogLevel.Trace);
+        if (_barMonitorWindow != null)
+        {
+            _barMonitorWindow.Close();
+            _barMonitorWindow = null;
+            DebugLog.Write(LogChannel.UI, "MainWindow.Window_Closing: bar monitor window closed.", LogLevel.Trace);
+        }
+        if (_keyboardOsdHost != null)
+        {
+            _keyboardOsdHost.Close();
+            _keyboardOsdHost = null;
+            DebugLog.Write(LogChannel.UI, "MainWindow.Window_Closing: keyboard OSD host closed.", LogLevel.Trace);
+        }
         DebugLog.Shutdown();
+
         GlassContext.KeyboardManager.UnloadProfile();
         GlassContext.KeyboardManager.Shutdown();
+
         await GlassContext.ISXGlassPipe.StopAsync();
         GlassContext.ISXGlassPipe.Dispose();
+
         await GlassContext.GlassVideoPipe.StopAsync();
         GlassContext.GlassVideoPipe.Dispose();
+
         GlassContext.FocusTracker.Stop();
     }
 
@@ -992,6 +1030,7 @@ public partial class MainWindow : Window
 
         DebugLog.Write(LogChannel.Profiles, "MainWindow.LaunchNamedProfile: '" + profileName + "' launched.",
             LogLevel.Trace);
+        UpdateToolsMenuState();
     }
 
     private void UpdateToolsMenuState()

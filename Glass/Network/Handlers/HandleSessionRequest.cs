@@ -68,7 +68,7 @@ public class HandleSessionRequest : OpcodeHandler
             if (metadata.Session.ServerType == Client.ServerType.Zone)
             {
                 DebugLog.Write(LogChannel.General, "new zone connection with session id: " +
-                    sessionId.ToString("X"), LogLevel.Info);
+                    sessionId.ToString("X"), LogLevel.Trace);
             }
         }
         finally

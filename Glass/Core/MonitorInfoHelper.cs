@@ -1,5 +1,6 @@
-﻿using System.Runtime.InteropServices;
-using Glass.Core;
+﻿using Glass.Core;
+using Glass.Core.Logging;
+using System.Runtime.InteropServices;
 
 namespace Glass.Core;
 
@@ -153,6 +154,109 @@ public static class MonitorInfoHelper
 
         return result;
     }
+
+    //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+    // FindMonitorBounds
+    //
+    // Finds the one active monitor whose hardware model code matches the given PnP id, and returns its rectangle on the
+    // virtual desktop in physical pixels with its DPI scale.  The PnP id is the segment after MONITOR\ in the monitor's
+    // hardware id (e.g. SAM1015).  It identifies a model, not a unit, so more than one monitor can match.  The comparison
+    // ignores case.
+    //
+    // pnpId:  The PnP model code of the monitor to find.
+    //
+    // Returns the monitor's bounds, or null when the PnP id is empty, when no monitor matches, when more than one monitor
+    // matches, or when the matching monitor's DPI cannot be read.
+    //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+    public static MonitorBounds? FindMonitorBounds(string pnpId)
+    {
+        if (string.IsNullOrWhiteSpace(pnpId))
+        {
+            DebugLog.Write(LogChannel.UI, "MonitorInfoHelper.FindMonitorBounds: no PnP id given, no monitor found.",
+                LogLevel.Error);
+            return null;
+        }
+
+        Dictionary<string, List<DisplayDeviceInfo>> devices = EnumerateDisplayDevices();
+        uint matchCount = 0;
+        IntPtr matchedMonitor = IntPtr.Zero;
+        RECT matchedRect = new RECT();
+
+        EnumDisplayMonitors(IntPtr.Zero, IntPtr.Zero, (hMonitor, hdcMonitor, lprcMonitor, dwData) =>
+        {
+            MONITORINFOEX info = new MONITORINFOEX();
+            info.cbSize = Marshal.SizeOf(info);
+            if (!GetMonitorInfo(hMonitor, ref info))
+            {
+                DebugLog.Write(LogChannel.UI, "MonitorInfoHelper.FindMonitorBounds: monitor handle 0x"
+                    + hMonitor.ToString("X") + " cannot be read, Win32 error " + Marshal.GetLastWin32Error()
+                    + "; skipped.", LogLevel.Error);
+                return true;
+            }
+
+            if (!devices.TryGetValue(info.szDevice, out List<DisplayDeviceInfo>? attached))
+            {
+                DebugLog.Write(LogChannel.UI, "MonitorInfoHelper.FindMonitorBounds: adapter '" + info.szDevice
+                    + "' has no display device entry; skipped.", LogLevel.Trace);
+                return true;
+            }
+
+            foreach (DisplayDeviceInfo device in attached)
+            {
+                string[] parts = device.MonitorID.Split('\\');
+                if (parts.Length >= 2 && string.Equals(parts[1], pnpId, StringComparison.OrdinalIgnoreCase))
+                {
+                    matchCount++;
+                    matchedMonitor = hMonitor;
+                    matchedRect = info.rcMonitor;
+                    DebugLog.Write(LogChannel.UI, "MonitorInfoHelper.FindMonitorBounds: adapter '" + info.szDevice
+                        + "' has PnP id '" + parts[1] + "', a match.", LogLevel.Trace);
+                    return true;
+                }
+            }
+
+            DebugLog.Write(LogChannel.UI, "MonitorInfoHelper.FindMonitorBounds: adapter '" + info.szDevice
+                + "' does not have PnP id '" + pnpId + "'.", LogLevel.Trace);
+            return true;
+        }, IntPtr.Zero);
+
+        if (matchCount == 0)
+        {
+            DebugLog.Write(LogChannel.UI, "MonitorInfoHelper.FindMonitorBounds: no active monitor has PnP id '"
+                + pnpId + "'.", LogLevel.Error);
+            return null;
+        }
+
+        if (matchCount > 1)
+        {
+            DebugLog.Write(LogChannel.UI, "MonitorInfoHelper.FindMonitorBounds: " + matchCount
+                + " active monitors have PnP id '" + pnpId + "'; cannot tell which one is meant.", LogLevel.Error);
+            return null;
+        }
+
+        int dpiResult = GetDpiForMonitor(matchedMonitor, MDT_EFFECTIVE_DPI, out uint dpiX, out uint dpiY);
+        if (dpiResult != 0)
+        {
+            DebugLog.Write(LogChannel.UI, "MonitorInfoHelper.FindMonitorBounds: DPI of the monitor with PnP id '"
+                + pnpId + "' cannot be read, HRESULT 0x" + dpiResult.ToString("X8") + ".", LogLevel.Error);
+            return null;
+        }
+
+        MonitorBounds bounds = new MonitorBounds
+        {
+            Left = matchedRect.left,
+            Top = matchedRect.top,
+            Width = (uint)(matchedRect.right - matchedRect.left),
+            Height = (uint)(matchedRect.bottom - matchedRect.top),
+            DpiScale = dpiX / 96.0f
+        };
+
+        DebugLog.Write(LogChannel.UI, "MonitorInfoHelper.FindMonitorBounds: PnP id '" + pnpId + "' is at ("
+            + bounds.Left + "," + bounds.Top + ") pixels, " + bounds.Width + " by " + bounds.Height
+            + " pixels, DPI scale " + bounds.DpiScale.ToString("F2") + ".", LogLevel.Trace);
+        return bounds;
+    }
+
 }
 
 //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -171,4 +275,19 @@ public class DisplayDeviceInfo
     public string MonitorID { get; set; } = string.Empty;
     public string MonitorKey { get; set; } = string.Empty;
     public uint MonitorFlags { get; set; }
+}
+
+//////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+// MonitorBounds
+//
+// Plain data record holding one monitor's rectangle on the virtual desktop in physical pixels, and the monitor's DPI
+// scale (1.0 at 96 DPI).  Left and Top are negative for a monitor placed left of or above the primary monitor.
+//////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+public class MonitorBounds
+{
+    public int Left { get; set; }
+    public int Top { get; set; }
+    public uint Width { get; set; }
+    public uint Height { get; set; }
+    public float DpiScale { get; set; }
 }

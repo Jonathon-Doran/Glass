@@ -9,6 +9,7 @@
             <ResourceDictionary.MergedDictionaries>
                 <ui:ThemeResources RequestedTheme="Dark"/>
                 <ui:XamlControlsResources />
+                <ResourceDictionary Source="pack://application:,,,/Glass;component/Themes/GlassTheme.xaml"/>
             </ResourceDictionary.MergedDictionaries>
         </ResourceDictionary>
     </Application.Resources>

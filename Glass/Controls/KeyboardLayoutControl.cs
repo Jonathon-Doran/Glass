@@ -392,6 +392,7 @@ public class KeyboardLayoutControl : Control
             _x36Grid.Visibility = (Device == KeyboardType.DominatorX36) ? Visibility.Visible : Visibility.Collapsed;
         }
 
+        UpdateChildShowLabel();
         RefreshKeys();
     }
 

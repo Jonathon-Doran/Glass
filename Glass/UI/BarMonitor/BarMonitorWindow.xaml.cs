@@ -1,0 +1,180 @@
+﻿using Glass.Core;
+using Glass.Core.Logging;
+using Glass.Input;
+using System.Runtime.InteropServices;
+using System.Windows;
+using System.Windows.Interop;
+
+namespace Glass;
+
+//////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+// BarMonitorWindow
+//
+// A borderless window that covers the bar monitor.
+//////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+public partial class BarMonitorWindow : Window
+{
+    private const LogLevel defaultLoglevel = LogLevel.Trace;
+
+    private const uint SWP_NOZORDER = 0x0004;                   // keep the window at its original stacking order
+    private const uint SWP_NOACTIVATE = 0x0010;                 // do not activate the window on move
+    private const int GWL_EXSTYLE = -20;                        // the extended style flag
+    private const ulong WS_EX_NOACTIVATE = 0x08000000;          // do not activate window on touch
+
+    // Move and size a window in physical pixels
+    [DllImport("user32.dll", SetLastError = true)]
+    private static extern bool SetWindowPos(IntPtr hWnd, IntPtr hWndInsertAfter, int x, int y, int width, int height,
+        uint flags);
+
+    // Read the window's current extended style
+    [DllImport("user32.dll", EntryPoint = "GetWindowLongPtrW", SetLastError = true)]
+    private static extern IntPtr GetWindowLongPtr(IntPtr hWnd, int index);
+
+    // Set the window's extended style
+    [DllImport("user32.dll", EntryPoint = "SetWindowLongPtrW", SetLastError = true)]
+    private static extern IntPtr SetWindowLongPtr(IntPtr hWnd, int index, IntPtr newValue);
+
+
+    //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+    // IsPlaced
+    //
+    // True once the window has been moved over the bar monitor; false when the bar monitor was not found or the window
+    // could not be moved.
+    //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+    public bool IsPlaced { get; private set; } = false;
+    private readonly KeyboardOsdHost _keyboardOsdHost;
+
+    //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+    // BarMonitorWindow (constructor)
+    //
+    // Creates the window from its XAML and starts the host that draws keyboard OSDs as tiles in the tile area.
+    //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+    public BarMonitorWindow()
+    {
+        InitializeComponent();
+        _keyboardOsdHost = new KeyboardOsdHost(CreateKeyboardTile);
+        DebugLog.Write(LogChannel.UI, "BarMonitorWindow: created, keyboard OSD host started.", defaultLoglevel);
+    }
+
+    //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+    // Window_SourceInitialized
+    //
+    // Once the window handle exists, makes the window one that Windows does not activate, then places it over the bar
+    // monitor.  The bar monitor is the monitor whose PnP model code matches the BarMonitorPnpId setting.  The window is
+    // moved and sized in physical pixels, without changing its stacking order and without activating it.  When the bar
+    // monitor cannot be found or the window cannot be moved, the window is left where it was created.
+    //
+    // sender:  The window.
+    // e:       Event data, unused.
+    //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+    private void Window_SourceInitialized(object? sender, EventArgs e)
+    {
+        IntPtr handle = new WindowInteropHelper(this).Handle;
+        AddNoActivateStyle(handle);
+
+        string pnpId = Properties.Settings.Default.BarMonitorPnpId;
+        MonitorBounds? bounds = MonitorInfoHelper.FindMonitorBounds(pnpId);
+        if (bounds == null)
+        {
+            DebugLog.Write(LogChannel.UI, "BarMonitorWindow.Window_SourceInitialized: bar monitor with PnP id '"
+                + pnpId + "' not found; window not placed.", LogLevel.Error);
+            return;
+        }
+
+        bool moved = SetWindowPos(handle, IntPtr.Zero, bounds.Left, bounds.Top, (int)bounds.Width,
+            (int)bounds.Height, SWP_NOZORDER | SWP_NOACTIVATE);
+        if (!moved)
+        {
+            DebugLog.Write(LogChannel.UI, "BarMonitorWindow.Window_SourceInitialized: SetWindowPos failed, Win32 error "
+                + Marshal.GetLastWin32Error() + "; window not placed.", LogLevel.Error);
+            return;
+        }
+
+        IsPlaced = true;
+        DebugLog.Write(LogChannel.UI, "BarMonitorWindow.Window_SourceInitialized: placed at (" + bounds.Left + ","
+            + bounds.Top + ") pixels, " + bounds.Width + " by " + bounds.Height + " pixels.", defaultLoglevel);
+    }
+
+    //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+    // AddNoActivateStyle
+    //
+    // Adds WS_EX_NOACTIVATE to the window's extended style, so Windows does not activate the window or give it keyboard
+    // focus when it is touched or clicked.  The other extended style bits are kept.  When the style cannot be read or
+    // written, the window is left unchanged.
+    //
+    // handle:  The window's handle.
+    //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+    private void AddNoActivateStyle(IntPtr handle)
+    {
+        Marshal.SetLastPInvokeError(0);
+        IntPtr current = GetWindowLongPtr(handle, GWL_EXSTYLE);
+        int readError = Marshal.GetLastPInvokeError();
+        if (current == IntPtr.Zero && readError != 0)
+        {
+            DebugLog.Write(LogChannel.UI, "BarMonitorWindow.AddNoActivateStyle: extended style cannot be read, Win32 "
+                + "error " + readError + "; window can still be activated.", LogLevel.Error);
+            return;
+        }
+
+        ulong style = (ulong)current.ToInt64() | WS_EX_NOACTIVATE;
+        Marshal.SetLastPInvokeError(0);
+        IntPtr previous = SetWindowLongPtr(handle, GWL_EXSTYLE, new IntPtr((long)style));
+        int writeError = Marshal.GetLastPInvokeError();
+        if (previous == IntPtr.Zero && writeError != 0)
+        {
+            DebugLog.Write(LogChannel.UI, "BarMonitorWindow.AddNoActivateStyle: extended style cannot be written, "
+                + "Win32 error " + writeError + "; window can still be activated.", LogLevel.Error);
+            return;
+        }
+
+        DebugLog.Write(LogChannel.UI, "BarMonitorWindow.AddNoActivateStyle: extended style changed from 0x"
+            + ((ulong)current.ToInt64()).ToString("X8") + " to 0x" + style.ToString("X8") + ".", defaultLoglevel);
+    }
+
+    //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+    // KeepaliveButton_Click
+    //
+    // Turns the UCS keepalive off when it is running, and on when it is stopped.
+    //
+    // sender:  The UCS button.
+    // e:       Event data, unused.
+    //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+    private void KeepaliveButton_Click(object sender, RoutedEventArgs e)
+    {
+        DebugLog.Write(LogChannel.UI, "BarMonitorWindow.KeepaliveButton_Click: UCS button pressed, toggling keepalive.",
+            defaultLoglevel);
+        GlassContext.ProfileManager.ToggleUcsKeepalive();
+    }
+
+    //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+    // CreateKeyboardTile
+    //
+    // Creates a collapsed keyboard OSD tile for a keyboard device and adds it to the tile area.
+    //
+    // device:  The keyboard device the tile shows.
+    //
+    // Returns the new tile.
+    //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+    private IDisplayKeyboardPages CreateKeyboardTile(HidDeviceInstance device)
+    {
+        KeyboardOsdTile tile = new KeyboardOsdTile(device.Type);
+        TileArea.Children.Add(tile);
+        DebugLog.Write(LogChannel.UI, "BarMonitorWindow.CreateKeyboardTile: tile for " + device
+            + " added to the tile area.", defaultLoglevel);
+        return tile;
+    }
+
+    //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+    // OnClosed
+    //
+    // Stops the keyboard OSD host and removes its tiles when the window closes.
+    //
+    // e:  Event data, passed on unchanged.
+    //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+    protected override void OnClosed(EventArgs e)
+    {
+        _keyboardOsdHost.Close();
+        DebugLog.Write(LogChannel.UI, "BarMonitorWindow.OnClosed: keyboard OSD host closed.", defaultLoglevel);
+        base.OnClosed(e);
+    }
+}

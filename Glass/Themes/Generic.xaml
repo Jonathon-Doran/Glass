@@ -4,85 +4,112 @@
     xmlns:ui="http://schemas.modernwpf.com/2019"
     xmlns:controls="clr-namespace:Glass.Controls">
 
+    <ResourceDictionary.MergedDictionaries>
+        <ResourceDictionary Source="pack://application:,,,/Glass;component/Themes/GlassTheme.xaml"/>
+    </ResourceDictionary.MergedDictionaries>
+
     <Style TargetType="{x:Type controls:KeyDisplayControl}">
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="{x:Type controls:KeyDisplayControl}">
                     <Border x:Name="PART_Border"
-                        Background="#1A2A2A"
-                        BorderBrush="#2AFFD7"
-                        BorderThickness="1"
-                        CornerRadius="3"
-                        Width="70"
-                        Height="24">
+                            Background="{StaticResource GlassPanelBrush}"
+                            BorderThickness="{StaticResource GlassBorderThickness}"
+                            CornerRadius="3"
+                            Width="70"
+                            Height="24">
+                        <Border.BorderBrush>
+                            <SolidColorBrush Color="{StaticResource GlassAccentColor}"/>
+                        </Border.BorderBrush>
+                        <Border.Effect>
+                            <DropShadowEffect Color="{StaticResource GlassAccentColor}"
+                                              BlurRadius="{StaticResource GlassGlowRadius}"
+                                              Opacity="{StaticResource GlassGlowOpacity}"
+                                              ShadowDepth="0"
+                                              RenderingBias="Quality"/>
+                        </Border.Effect>
                         <VisualStateManager.VisualStateGroups>
                             <VisualStateGroup x:Name="InteractionStates">
                                 <VisualState x:Name="Normal"/>
                                 <VisualState x:Name="Selected">
                                     <Storyboard>
                                         <ColorAnimation
-                                        Storyboard.TargetName="PART_Border"
-                                        Storyboard.TargetProperty="(Border.BorderBrush).(SolidColorBrush.Color)"
-                                        To="#FFD700"
-                                        Duration="0:0:0.1"/>
+                                            Storyboard.TargetName="PART_Border"
+                                            Storyboard.TargetProperty="(Border.BorderBrush).(SolidColorBrush.Color)"
+                                            To="{StaticResource GlassHighlightColor}"
+                                            Duration="0:0:0.1"/>
                                         <ColorAnimation
-                                        Storyboard.TargetName="PART_Text"
-                                        Storyboard.TargetProperty="(TextBlock.Foreground).(SolidColorBrush.Color)"
-                                        To="#FFD700"
-                                        Duration="0:0:0.1"/>
+                                            Storyboard.TargetName="PART_Border"
+                                            Storyboard.TargetProperty="(Border.Effect).(DropShadowEffect.Color)"
+                                            To="{StaticResource GlassHighlightColor}"
+                                            Duration="0:0:0.1"/>
+                                        <ColorAnimation
+                                            Storyboard.TargetName="PART_Text"
+                                            Storyboard.TargetProperty="(TextBlock.Foreground).(SolidColorBrush.Color)"
+                                            To="{StaticResource GlassHighlightColor}"
+                                            Duration="0:0:0.1"/>
                                     </Storyboard>
                                 </VisualState>
                                 <VisualState x:Name="Pressed">
                                     <Storyboard>
                                         <ColorAnimation
-                                        Storyboard.TargetName="PART_Border"
-                                        Storyboard.TargetProperty="(Border.BorderBrush).(SolidColorBrush.Color)"
-                                        To="#FFD700"
-                                        Duration="0:0:0.05"/>
+                                            Storyboard.TargetName="PART_Border"
+                                            Storyboard.TargetProperty="(Border.BorderBrush).(SolidColorBrush.Color)"
+                                            To="{StaticResource GlassHighlightColor}"
+                                            Duration="0:0:0.05"/>
                                         <ColorAnimation
-                                        Storyboard.TargetName="PART_Text"
-                                        Storyboard.TargetProperty="(TextBlock.Foreground).(SolidColorBrush.Color)"
-                                        To="#FFD700"
-                                        Duration="0:0:0.05"/>
+                                            Storyboard.TargetName="PART_Border"
+                                            Storyboard.TargetProperty="(Border.Effect).(DropShadowEffect.Color)"
+                                            To="{StaticResource GlassHighlightColor}"
+                                            Duration="0:0:0.05"/>
+                                        <ColorAnimation
+                                            Storyboard.TargetName="PART_Text"
+                                            Storyboard.TargetProperty="(TextBlock.Foreground).(SolidColorBrush.Color)"
+                                            To="{StaticResource GlassHighlightColor}"
+                                            Duration="0:0:0.05"/>
                                     </Storyboard>
                                 </VisualState>
                             </VisualStateGroup>
                         </VisualStateManager.VisualStateGroups>
                         <TextBlock x:Name="PART_Text"
-                               Text="{TemplateBinding KeyName}"
-                               Foreground="#2AFFD7"
-                               FontFamily="Segoe UI"
-                               FontSize="11"
-                               HorizontalAlignment="Center"
-                               VerticalAlignment="Center"/>
+                                   Text="{TemplateBinding KeyName}"
+                                   FontFamily="Segoe UI"
+                                   FontSize="11"
+                                   TextOptions.TextFormattingMode="Display"
+                                   HorizontalAlignment="Center"
+                                   VerticalAlignment="Center">
+                            <TextBlock.Foreground>
+                                <SolidColorBrush Color="{StaticResource GlassAccentColor}"/>
+                            </TextBlock.Foreground>
+                        </TextBlock>
                     </Border>
                     <ControlTemplate.Triggers>
                         <Trigger Property="ShowLabel" Value="True">
                             <Setter TargetName="PART_Text" Property="Text" Value="{Binding Label, RelativeSource={RelativeSource TemplatedParent}}"/>
                         </Trigger>
-
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
             </Setter.Value>
         </Setter>
     </Style>
+    
     <Style TargetType="{x:Type controls:KeyboardLayoutControl}">
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="{x:Type controls:KeyboardLayoutControl}">
-                    <Border Background="#1A2A2A" Padding="5">
+                    <Border Background="{StaticResource GlassPanelBrush}" Padding="5">
                         <StackPanel>
                             <!-- Page name header -->
                             <TextBlock x:Name="PART_PageName"
                                        Text="{TemplateBinding PageName}"
-                                       Foreground="#2AFFD7"
+                                       Foreground="{StaticResource GlassAccentBrush}"
                                        FontFamily="Segoe UI"
                                        FontSize="12"
                                        FontWeight="SemiBold"
                                        HorizontalAlignment="Center"
                                        Margin="0,0,0,5"/>
 
-                            <Separator x:Name="PART_PageSeparator" Background="#2AFFD7" Margin="0,0,0,5" Opacity="0.3"/>
+                            <Separator x:Name="PART_PageSeparator" Background="{StaticResource GlassAccentBrush}" Margin="0,0,0,5" Opacity="0.3"/>
                             <!-- G15 -->
                             <Grid x:Name="PART_G15Grid" Visibility="Collapsed"
                               HorizontalAlignment="Left" VerticalAlignment="Top">
@@ -236,7 +263,7 @@
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="{x:Type controls:RelayGroupMatrix}">
-                    <Border Background="#1A2A2A" Padding="6">
+                    <Border Background="{StaticResource GlassPanelBrush}" Padding="6">
                         <Grid>
                             <Grid.RowDefinitions>
                                 <RowDefinition Height="Auto"/>
@@ -248,7 +275,7 @@
                             </Grid.ColumnDefinitions>
 
                             <!-- Top-left: static corner -->
-                            <Border Grid.Row="0" Grid.Column="0" Background="#1A2A2A"/>
+                            <Border Grid.Row="0" Grid.Column="0" Background="{StaticResource GlassPanelBrush}"/>
 
                             <!-- Top-right: character name headers, horizontal scroll only -->
                             <ScrollViewer x:Name="PART_HeaderScrollViewer"

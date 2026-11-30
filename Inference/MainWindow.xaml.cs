@@ -79,6 +79,8 @@ public partial class MainWindow : Window
     private int _analysisMaxPackets = 20;
     private int _analysisMaxHexBytes = 256;
 
+    private KeyboardOsdHost _keyboardOsdHost;
+
     ///////////////////////////////////////////////////////////////////////////////////////////
     // MainWindow
     //
@@ -102,6 +104,7 @@ public partial class MainWindow : Window
 
         GlassContext.SignalBus = new SignalBus();
         GlassContext.PacketBus = new PacketBus();
+        _keyboardOsdHost = new KeyboardOsdHost(device => new KeyboardOsdWindow(device.Type));
 
         OpenDatabase();
         ProtocolStackBootstrap.Initialize();
@@ -255,6 +258,8 @@ public partial class MainWindow : Window
     {
         GlassContext.KeyboardManager.UnloadProfile();
         GlassContext.KeyboardManager.Shutdown();
+        _keyboardOsdHost.Close();
+
         GlassContext.BufferPool.LogStatistics();
 
         DebugLog.Write(LogChannel.InferenceDebug, "Inference application closing", LogLevel.Trace);

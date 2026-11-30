@@ -14,5 +14,8 @@
     <Setting Name="EverQuestFolder" Type="System.String" Scope="User">
       <Value Profile="(Default)">C:\Games\EverQuest</Value>
     </Setting>
+    <Setting Name="BarMonitorPnpId" Type="System.String" Scope="User">
+      <Value Profile="(Default)">RTD0000</Value>
+    </Setting>
   </Settings>
 </SettingsFile>

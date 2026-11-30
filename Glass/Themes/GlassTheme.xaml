@@ -1,0 +1,21 @@
+﻿<ResourceDictionary
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:sys="clr-namespace:System;assembly=mscorlib">
+
+    <!-- Theme colors.  Each value is defined only here.  Templates whose brush colors are animated build their own
+         brushes from these Colors; everything else uses the brushes below. -->
+    <Color x:Key="GlassAccentColor">#FF00FF88</Color>
+    <Color x:Key="GlassPanelColor">#FF000000</Color>
+    <Color x:Key="GlassHighlightColor">#FFFFD700</Color>
+
+    <SolidColorBrush x:Key="GlassAccentBrush" Color="{StaticResource GlassAccentColor}"/>
+    <SolidColorBrush x:Key="GlassPanelBrush" Color="{StaticResource GlassPanelColor}"/>
+    <SolidColorBrush x:Key="GlassHighlightBrush" Color="{StaticResource GlassHighlightColor}"/>
+
+    <!-- Neon outline: border thickness in WPF units, and the glow drawn around it in the outline's color. -->
+    <Thickness x:Key="GlassBorderThickness">1.5</Thickness>
+    <sys:Double x:Key="GlassGlowRadius">11</sys:Double>
+    <sys:Double x:Key="GlassGlowOpacity">0.7</sys:Double>
+
+</ResourceDictionary>

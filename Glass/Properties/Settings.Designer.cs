@@ -69,5 +69,17 @@ namespace Glass.Properties {
                 this["EverQuestFolder"] = value;
             }
         }
+        
+        [global::System.Configuration.UserScopedSettingAttribute()]
+        [global::System.Diagnostics.DebuggerNonUserCodeAttribute()]
+        [global::System.Configuration.DefaultSettingValueAttribute("RTD0000")]
+        public string BarMonitorPnpId {
+            get {
+                return ((string)(this["BarMonitorPnpId"]));
+            }
+            set {
+                this["BarMonitorPnpId"] = value;
+            }
+        }
     }
 }
