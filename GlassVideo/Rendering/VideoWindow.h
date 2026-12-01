@@ -19,11 +19,23 @@ public:
     void            Render();
 
 private:
-    static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam);
-
     HWND        _hwnd;
     HINSTANCE   _instance;
     D3DRenderer _renderer;
+    bool        _ctrlDown = false;
+    HWND        _labelHwnd = nullptr;
+    HFONT       _labelFont = nullptr;
+    std::string _labelText;
+    static const char* LabelClassName;
 
     static const char* ClassName;
+
+    bool CreateLabelWindow();
+    void ShowLabel(const std::string& text, const RECT& slotRect);
+    void HideLabel();
+    void UpdateLabel();
+
+    static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam);
+    void HandleRawInput(LPARAM lParam);
+    static LRESULT CALLBACK LabelWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam);
 };

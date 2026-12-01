@@ -89,6 +89,7 @@ public:
     const RegionMap& GetDestinations() const;
     const std::vector<RegionDesc>& GetDirtyDestinations() const;
     void ClearDirtyDestinations();
+    bool FindSlotAt(int x, int y, SlotID& slotId, std::string& sessionName, RECT& rect);
 
 private:
     std::multimap<SlotID, std::unique_ptr<SlotInfo>> _slots;

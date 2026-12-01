@@ -3,6 +3,7 @@
 #include "Logger.h"
 
 const char* VideoWindow::ClassName = "GlassVideoWindow";
+const char* VideoWindow::LabelClassName = "GlassVideoLabel";
 
 extern bool g_debugNextFrame;
 
@@ -10,6 +11,10 @@ VideoWindow::VideoWindow()
     : _hwnd(nullptr)
     , _instance(nullptr)
 {
+    if (!CreateLabelWindow())
+    {
+        Logger::Instance().Write("VideoWindow::Create: label window not created. Slot labels are unavailable.");
+    }
 }
 
 VideoWindow::~VideoWindow()
@@ -21,6 +26,11 @@ VideoWindow::~VideoWindow()
 // Returns false if registration or creation fails.
 bool VideoWindow::Create(HINSTANCE instance, const std::string& title, int x, int y, int width, int height)
 {
+    const USHORT genericDesktopUsagePage = 0x01;
+    const USHORT keyboardUsage = 0x06;
+
+    RAWINPUTDEVICE keyboardDevice = {};
+
     _instance = instance;
     SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
 
@@ -62,6 +72,21 @@ bool VideoWindow::Create(HINSTANCE instance, const std::string& title, int x, in
 
     Logger::Instance().Write("VideoWindow: created. hwnd=%p title=%s", _hwnd, title.c_str());
 
+    keyboardDevice.usUsagePage = genericDesktopUsagePage;
+    keyboardDevice.usUsage = keyboardUsage;
+    keyboardDevice.dwFlags = RIDEV_INPUTSINK;
+    keyboardDevice.hwndTarget = _hwnd;
+
+    if (RegisterRawInputDevices(&keyboardDevice, 1, sizeof(RAWINPUTDEVICE)))
+    {
+        Logger::Instance().Write("VideoWindow::Create: registered raw keyboard input. hwnd=%p", _hwnd);
+    }
+    else
+    {
+        Logger::Instance().Write("VideoWindow::Create: RegisterRawInputDevices failed: %d. Ctrl will not be seen without focus.",
+            GetLastError());
+    }
+
     ShowWindow(_hwnd, SW_SHOW);
     UpdateWindow(_hwnd);
 
@@ -85,6 +110,20 @@ bool VideoWindow::Create(HINSTANCE instance, const std::string& title, int x, in
 // Destroys the window if it exists.
 void VideoWindow::Destroy()
 {
+    if (_labelHwnd)
+    {
+        Logger::Instance().Write("VideoWindow::Destroy: destroying label window. hwnd=%p", _labelHwnd);
+        DestroyWindow(_labelHwnd);
+        _labelHwnd = nullptr;
+    }
+
+    if (_labelFont)
+    {
+        Logger::Instance().Write("VideoWindow::Destroy: deleting label font.");
+        DeleteObject(_labelFont);
+        _labelFont = nullptr;
+    }
+
     if (_hwnd)
     {
         Logger::Instance().Write("VideoWindow: destroying. hwnd=%p", _hwnd);
@@ -103,6 +142,203 @@ HWND VideoWindow::GetHwnd() const
 bool VideoWindow::IsValid() const
 {
     return (_hwnd != nullptr);
+}
+
+//////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+// VideoWindow::CreateLabelWindow
+//
+// Registers the label window class, creates the label font, and creates the label window as a
+// hidden popup owned by the video window.  A missing font is logged and the label then uses the
+// default font.
+//
+// Returns:  True when the label window was created; false when class registration or window
+//           creation fails.
+//////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+bool VideoWindow::CreateLabelWindow()
+{
+    WNDCLASSEXA wc = {};
+    wc.cbSize = sizeof(WNDCLASSEXA);
+    wc.lpfnWndProc = LabelWndProc;
+    wc.hInstance = _instance;
+    wc.hCursor = LoadCursor(nullptr, IDC_ARROW);
+    wc.lpszClassName = LabelClassName;
+
+    if (RegisterClassExA(&wc))
+    {
+        Logger::Instance().Write("VideoWindow::CreateLabelWindow: registered class %s.", LabelClassName);
+    }
+    else
+    {
+        DWORD err = GetLastError();
+        if (err != ERROR_CLASS_ALREADY_EXISTS)
+        {
+            Logger::Instance().Write("VideoWindow::CreateLabelWindow: RegisterClassEx failed: %d", err);
+            return false;
+        }
+        Logger::Instance().Write("VideoWindow::CreateLabelWindow: class %s already registered.", LabelClassName);
+    }
+
+    const int labelFontHeight = 28;
+    _labelFont = CreateFontA(-labelFontHeight, 0, 0, 0, FW_BOLD, FALSE, FALSE, FALSE, DEFAULT_CHARSET,
+        OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH | FF_SWISS, "Segoe UI");
+    if (_labelFont)
+    {
+        Logger::Instance().Write("VideoWindow::CreateLabelWindow: font created. height=%d", labelFontHeight);
+    }
+    else
+    {
+        Logger::Instance().Write("VideoWindow::CreateLabelWindow: CreateFont failed: %d. Default font will be used.",
+            GetLastError());
+    }
+
+    _labelHwnd = CreateWindowExA(
+        WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW,
+        LabelClassName,
+        "",
+        WS_POPUP,
+        0, 0, 1, 1,
+        _hwnd,
+        nullptr,
+        _instance,
+        this);
+
+    if (!_labelHwnd)
+    {
+        Logger::Instance().Write("VideoWindow::CreateLabelWindow: CreateWindowEx failed: %d", GetLastError());
+        return false;
+    }
+
+    Logger::Instance().Write("VideoWindow::CreateLabelWindow: created hidden label window. hwnd=%p owner=%p",
+        _labelHwnd, _hwnd);
+    return true;
+}
+
+//////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+// VideoWindow::ShowLabel
+//
+// Sets the label text, sizes the label window to fit it, places the label centered at the top of
+// the given slot rectangle, and shows it without activating it.
+//
+// text:      The text to display
+// slotRect:  The slot rectangle in video window client coordinates
+//////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+void VideoWindow::ShowLabel(const std::string& text, const RECT& slotRect)
+{
+    if (!_labelHwnd)
+    {
+        Logger::Instance().Write("VideoWindow::ShowLabel: no label window, '%s' not shown.", text.c_str());
+        return;
+    }
+
+    _labelText = text;
+
+    SIZE textSize = {};
+    HDC dc = GetDC(_labelHwnd);
+    HFONT oldFont = nullptr;
+    if (_labelFont)
+    {
+        oldFont = (HFONT)SelectObject(dc, _labelFont);
+    }
+
+    if (!GetTextExtentPoint32A(dc, text.c_str(), (int)text.size(), &textSize))
+    {
+        Logger::Instance().Write("VideoWindow::ShowLabel: GetTextExtentPoint32 failed: %d", GetLastError());
+    }
+
+    if (oldFont)
+    {
+        SelectObject(dc, oldFont);
+    }
+    ReleaseDC(_labelHwnd, dc);
+
+    const int padding = 8;
+    int width = textSize.cx + (2 * padding);
+    int height = textSize.cy + padding;
+    int slotWidth = slotRect.right - slotRect.left;
+
+    POINT topLeft = {};
+    topLeft.x = slotRect.left + ((slotWidth - width) / 2);
+    topLeft.y = slotRect.top;
+    ClientToScreen(_hwnd, &topLeft);
+
+    SetWindowPos(_labelHwnd, nullptr, topLeft.x, topLeft.y, width, height,
+        SWP_NOACTIVATE | SWP_SHOWWINDOW);
+    InvalidateRect(_labelHwnd, nullptr, TRUE);
+
+    Logger::Instance().Write("VideoWindow::ShowLabel: showing '%s' at screen (%d,%d) size %dx%d.",
+        text.c_str(), topLeft.x, topLeft.y, width, height);
+}
+
+//////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+// VideoWindow::HideLabel
+//
+// Hides the label window and clears its text.  Nothing is done when the label window does not
+// exist or is already hidden.
+//////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+void VideoWindow::HideLabel()
+{
+    if (!_labelHwnd)
+    {
+        Logger::Instance().Write("VideoWindow::HideLabel: no label window, nothing hidden.");
+        return;
+    }
+
+    if (!IsWindowVisible(_labelHwnd))
+    {
+        Logger::Instance().Write("VideoWindow::HideLabel: label already hidden.");
+        return;
+    }
+
+    ShowWindow(_labelHwnd, SW_HIDE);
+    _labelText.clear();
+    Logger::Instance().Write("VideoWindow::HideLabel: label hidden.");
+}
+
+//////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+// VideoWindow::UpdateLabel
+//
+// Shows the label for the slot under the cursor while Ctrl is held, as "<slotId>:<sessionName>",
+// or "<slotId>:(none)" when no session is assigned.  Hides the label when Ctrl is not held or the
+// cursor is not over a slot.  The label is redrawn only when its text changes.
+//////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+void VideoWindow::UpdateLabel()
+{
+    if (!_ctrlDown)
+    {
+        HideLabel();
+        return;
+    }
+
+    POINT cursor = {};
+    if (!GetCursorPos(&cursor))
+    {
+        Logger::Instance().Write("VideoWindow::UpdateLabel: GetCursorPos failed: %d", GetLastError());
+        HideLabel();
+        return;
+    }
+    ScreenToClient(_hwnd, &cursor);
+
+    SlotID slotId = 0;
+    std::string sessionName;
+    RECT slotRect = {};
+    if (!g_slotManager.FindSlotAt(cursor.x, cursor.y, slotId, sessionName, slotRect))
+    {
+        if (!_labelText.empty())
+        {
+            Logger::Instance().Write("VideoWindow::UpdateLabel: cursor (%d,%d) is not over a slot.", cursor.x, cursor.y);
+        }
+        HideLabel();
+        return;
+    }
+
+    std::string text = std::to_string(slotId) + ":" + (sessionName.empty() ? std::string("(none)") : sessionName);
+    if (text == _labelText)
+    {
+        return;
+    }
+
+    Logger::Instance().Write("VideoWindow::UpdateLabel: slot %u under cursor, label '%s'.", slotId, text.c_str());
+    ShowLabel(text, slotRect);
 }
 
 //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -267,6 +503,115 @@ D3DRenderer& VideoWindow::GetRenderer()
 }
 
 //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+// VideoWindow::LabelWndProc
+//
+// Window procedure for the slot label window.  Paints the label text in white on black, refuses
+// activation, and passes mouse input through to the window beneath it.
+//
+// hwnd:    The label window
+// msg:     The message
+// wParam:  Message parameter
+// lParam:  Message parameter; for WM_CREATE, the owning VideoWindow
+//
+// Returns:  The message result.
+//////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+LRESULT CALLBACK VideoWindow::LabelWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
+{
+    if (msg == WM_CREATE)
+    {
+        CREATESTRUCTA* cs = (CREATESTRUCTA*)lParam;
+        SetWindowLongPtrA(hwnd, GWLP_USERDATA, (LONG_PTR)cs->lpCreateParams);
+        Logger::Instance().Write("VideoWindow::LabelWndProc: WM_CREATE. hwnd=%p", hwnd);
+        return 0;
+    }
+
+    VideoWindow* self = (VideoWindow*)GetWindowLongPtrA(hwnd, GWLP_USERDATA);
+
+    switch (msg)
+    {
+    case WM_MOUSEACTIVATE:
+    {
+        return MA_NOACTIVATE;
+    }
+
+    case WM_NCHITTEST:
+    {
+        return HTTRANSPARENT;
+    }
+
+    case WM_PAINT:
+    {
+        PAINTSTRUCT ps;
+        HDC dc = BeginPaint(hwnd, &ps);
+        RECT client = {};
+        GetClientRect(hwnd, &client);
+        FillRect(dc, &client, (HBRUSH)GetStockObject(BLACK_BRUSH));
+
+        if (self)
+        {
+            HFONT oldFont = (HFONT)SelectObject(dc, self->_labelFont);
+            SetBkMode(dc, TRANSPARENT);
+            SetTextColor(dc, RGB(255, 255, 255));
+            DrawTextA(dc, self->_labelText.c_str(), (int)self->_labelText.size(), &client,
+                DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+            SelectObject(dc, oldFont);
+            Logger::Instance().Write("VideoWindow::LabelWndProc: painted '%s'.", self->_labelText.c_str());
+        }
+        else
+        {
+            Logger::Instance().Write("VideoWindow::LabelWndProc: WM_PAINT before window data is set, text not drawn.");
+        }
+
+        EndPaint(hwnd, &ps);
+        return 0;
+    }
+    }
+
+    return DefWindowProcA(hwnd, msg, wParam, lParam);
+}
+
+//////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+// VideoWindow::HandleRawInput
+//
+// Reads one raw input event and records whether Ctrl is held.  Only changes in the Ctrl state
+// are logged.  Other keys and auto-repeats of a held Ctrl are ignored.
+//
+// lParam:  The raw input handle delivered with WM_INPUT.
+//////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+void VideoWindow::HandleRawInput(LPARAM lParam)
+{
+    RAWINPUT input = {};
+    UINT size = sizeof(RAWINPUT);
+    UINT copied = GetRawInputData((HRAWINPUT)lParam, RID_INPUT, &input, &size, sizeof(RAWINPUTHEADER));
+    if (copied == (UINT)-1)
+    {
+        Logger::Instance().Write("VideoWindow::HandleRawInput: GetRawInputData failed: %d", GetLastError());
+        return;
+    }
+
+    if (input.header.dwType != RIM_TYPEKEYBOARD)
+    {
+        Logger::Instance().Write("VideoWindow::HandleRawInput: unexpected raw input type %u ignored.", input.header.dwType);
+        return;
+    }
+
+    if (input.data.keyboard.VKey != VK_CONTROL)
+    {
+        return;
+    }
+
+    bool down = ((input.data.keyboard.Flags & RI_KEY_BREAK) == 0);
+    if (down == _ctrlDown)
+    {
+        return;
+    }
+
+    _ctrlDown = down;
+    Logger::Instance().Write("VideoWindow::HandleRawInput: Ctrl %s.", down ? "down" : "up");
+    UpdateLabel();
+}
+
+//////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 // VideoWindow::WndProc
 //
 // Window procedure.
@@ -338,6 +683,28 @@ LRESULT CALLBACK VideoWindow::WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM
             if (self)
             {
                 self->Render();
+            }
+            return 0;
+        }
+
+        case WM_INPUT:
+        {
+            if (self)
+            {
+                self->HandleRawInput(lParam);
+            }
+            else
+            {
+                Logger::Instance().Write("VideoWindow: WM_INPUT before window data is set, ignored.");
+            }
+            break;
+        }
+
+        case WM_MOUSEMOVE:
+        {
+            if (self && self->_ctrlDown)
+            {
+                self->UpdateLabel();
             }
             return 0;
         }

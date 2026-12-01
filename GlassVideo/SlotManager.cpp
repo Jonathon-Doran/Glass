@@ -244,6 +244,42 @@ HWND SlotManager::HitTest(int x, int y)
 }
 
 //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+// SlotManager::FindSlotAt
+//
+// Finds the slot containing the given point and copies its id, session name, and rectangle.
+// The copies are made while holding the slot mutex, so they stay valid after the slot map changes.
+//
+// x, y:         The point to test in GlassVideo client coordinates
+// slotId:       Receives the id of the slot containing the point
+// sessionName:  Receives the session assigned to the slot, or an empty string when none is assigned
+// rect:         Receives the slot rectangle in GlassVideo client coordinates
+//
+// Returns:  True when a slot contains the point; false when none does, with the outputs unchanged.
+//////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+bool SlotManager::FindSlotAt(int x, int y, SlotID& slotId, std::string& sessionName, RECT& rect)
+{
+    std::lock_guard<std::mutex> lock(_mutex);
+
+    for (const std::pair<const SlotID, std::unique_ptr<SlotInfo>>& pair : _slots)
+    {
+        const SlotInfo* slot = pair.second.get();
+        if ((x >= slot->x) && (x < slot->x + slot->width) &&
+            (y >= slot->y) && (y < slot->y + slot->height))
+        {
+            slotId = slot->slotId;
+            sessionName = slot->sessionName;
+            rect.left = slot->x;
+            rect.top = slot->y;
+            rect.right = slot->x + slot->width;
+            rect.bottom = slot->y + slot->height;
+            return true;
+        }
+    }
+
+    return false;
+}
+
+//////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 // SlotManager::DefineSource
 //
 // Adds or updates a named video source region.
