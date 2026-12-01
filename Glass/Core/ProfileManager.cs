@@ -102,6 +102,7 @@ public class ProfileManager
             }
 
             GlassContext.PacketCapture = capture;
+            DebugLog.Write(LogChannel.Console, "Capture started.", LogLevel.Info);
             DebugLog.Write(LogChannel.Profiles, "ProfileManager.LaunchProfile: capture started.", LogLevel.Trace);
         }
 
@@ -122,6 +123,7 @@ public class ProfileManager
         _definedSlots.Clear();
         GlassContext.KeyboardManager.LoadProfile(profile.GetId());
         GlassContext.KeyboardManager.Start();
+        DebugLog.Write(LogChannel.Console, "Profile loaded.", LogLevel.Info);
 
         DebugLog.Write(LogChannel.ISXGlass, "ProfileManager.LaunchProfile: launching profile '" + profileName
             + "' with " + slots.Count + " characters", LogLevel.Trace);
@@ -131,12 +133,14 @@ public class ProfileManager
         SetUcsKeepaliveRunning(false);
         PushCommandState();
         PushRelayGroupState(profile.GetId());
+        DebugLog.Write(LogChannel.Console, "Commands sent to ISXGlass.", LogLevel.Info);
         GlassContext.SignalBus.Subscribe<SignalSessionAdded>(OnSessionAdded);
 
         int layoutId = profile.GetLayoutId() ?? 0;
         if (layoutId != 0)
         {
             SendGlassVideoLayout(layoutId);
+            DebugLog.Write(LogChannel.Console, "Layout sent to GlassVideo.", LogLevel.Info);
         }
         else
         {
@@ -180,6 +184,7 @@ public class ProfileManager
                 + " " + character.Name
                 + " " + character.Server
                 + " " + character.DatabaseId);
+            DebugLog.Write(LogChannel.Console, "Launching " + character.Name + ".", LogLevel.Info);
 
             int delay = rng.Next(200, 1000);
             await Task.Delay(delay);
@@ -572,6 +577,8 @@ public class ProfileManager
                         DebugLog.Write(LogChannel.Sessions, "ProfileManager.HandleISXGlassMessage: session connected: "
                             + sessionName + ", pid=" + pid + ", character=" + characterName, LogLevel.Trace);
                         GlassContext.SessionRegistry.OnSessionConnected(sessionName, characterName, pid, hwnd);
+                        DebugLog.Write(LogChannel.Console, characterName + " connected.", LogLevel.Info);
+
                         int slot = GetSlotForCharacter(characterName);
                         if (slot == -1)
                         {

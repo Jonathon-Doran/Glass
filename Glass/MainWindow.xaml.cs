@@ -1003,6 +1003,9 @@ public partial class MainWindow : Window
     ///////////////////////////////////////////////////////////////////////////////////////////
     private async Task LaunchNamedProfile(string profileName)
     {
+        DebugLog.Write(LogChannel.Console, "Launching profile '" + profileName + "'.", LogLevel.Info);
+
+
         if (GlassContext.ProfileManager.HasActiveProfile)
         {
             DebugLog.Write(LogChannel.Profiles, "MainWindow.LaunchNamedProfile: a profile is active, passing '"
@@ -1019,6 +1022,8 @@ public partial class MainWindow : Window
         DebugLog.Write(LogChannel.Profiles, "MainWindow.LaunchNamedProfile: patch level set for serverType="
             + serverType, LogLevel.Trace);
         OpcodeDispatch.RebuildForCurrentPatchLevel();
+
+        DebugLog.Write(LogChannel.Console, "Patch level loaded.", LogLevel.Info);
 
         bool launched = await GlassContext.ProfileManager.LaunchProfile(profileName);
         if (!launched)

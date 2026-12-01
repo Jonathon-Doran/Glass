@@ -10,7 +10,7 @@
         Height="815" Width="800"
         MinHeight="600" MinWidth="600"
         WindowStartupLocation="CenterOwner"
-        ShowInTaskbar="False">
+        ShowInTaskbar="True">
         <Window.Resources>
             <local:BoolToBrushConverter x:Key="BoolToBrushConverter" 
                                      TrueBrush="DodgerBlue" 
