@@ -1337,6 +1337,8 @@ public partial class ProfileDialog : Window
         DebugLog.Write(LogChannel.Profiles, $"ProfileDialog.SlotAssignmentLayoutComboBox_SelectionChanged: layoutId={layoutId}.", LogLevel.Trace);
 
         _selectedLayoutId = layoutId;
+        UpdateSlotLimit();
+        ValidateSave();
     }
     
     private T? FindAncestor<T>(DependencyObject current) where T : DependencyObject
