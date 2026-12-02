@@ -23,6 +23,7 @@
         <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,0,0,12">
             <TextBlock Text="Profile Name:" VerticalAlignment="Center" Margin="0,0,8,0"/>
             <TextBox x:Name="ProfileName" Width="300"/>
+            <TextBlock x:Name="SlotCountTextBlock" VerticalAlignment="Center" Margin="24,0,0,0"/>
         </StackPanel>
 
         <!-- Machine -->
@@ -59,6 +60,12 @@
         <TabControl SelectionChanged="TabControl_SelectionChanged">
             <TabItem Header="Character Selection">
                 <DockPanel Margin="4">
+                    <!-- Layout selector -->
+                    <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,0,0,8">
+                        <TextBlock Text="Layout:" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                        <ComboBox x:Name="SlotAssignmentLayoutComboBox" Width="300"
+                                  SelectionChanged="SlotAssignmentLayoutComboBox_SelectionChanged"/>
+                    </StackPanel>
                     <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" Margin="0,8,0,0">
                         <Button Content="New Character" Click="Button_NewCharacter_Click" Padding="8,4"/>
                         <CheckBox x:Name="ProgressionCheckBox" Content="Progression"
@@ -88,14 +95,6 @@
             </TabItem>
             <TabItem Header="Slot Assignment" x:Name="SlotAssignmentTab">
                 <DockPanel Margin="4">
-
-                    <!-- Layout selector -->
-                    <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,0,0,8">
-                        <TextBlock Text="Layout:" VerticalAlignment="Center" Margin="0,0,8,0"/>
-                        <ComboBox x:Name="SlotAssignmentLayoutComboBox" Width="300"
-                      SelectionChanged="SlotAssignmentLayoutComboBox_SelectionChanged"/>
-                    </StackPanel>
-
                     <!-- Slot list -->
                     <ListView x:Name="CharacterSlotsListView"
                   PreviewMouseLeftButtonDown="CharacterSlotsListView_PreviewMouseLeftButtonDown"

@@ -127,6 +127,8 @@ public partial class ProfileDialog : Window
             PopulateCharacterList(new List<SlotAssignment>());
         }
 
+        LoadSlotAssignmentLayoutComboBox();
+
         ProfileName.TextChanged += (s, e) => ValidateSave();
         _initialized = true;
     }
@@ -228,7 +230,7 @@ public partial class ProfileDialog : Window
 
         DebugLog.Write(LogChannel.Profiles, "ProfileDialog.PopulateCharacterList: progression=" + progression + ".", LogLevel.Trace);
 
-        CharactersListView.ItemsSource = allCharacters
+        List<CharacterSelection> selections = allCharacters
             .Where(c => string.IsNullOrEmpty(selectedServer) || c.Server == selectedServer)
             .Where(c => c.Progression == progression)
             .Select(c => new CharacterSelection
@@ -237,6 +239,24 @@ public partial class ProfileDialog : Window
                 IsSelected = selectedIds.Contains(c.DatabaseId)
             })
             .ToList();
+
+
+        foreach (CharacterSelection selected in selections.Where(s => s.IsSelected))
+        {
+            foreach (CharacterSelection other in selections)
+            {
+                if ((other != selected) && (other.Character.AccountId == selected.Character.AccountId))
+                {
+                    other.IsEnabled = false;
+                    DebugLog.Write(LogChannel.Profiles, "ProfileDialog.PopulateCharacterList: '" + other.Character.Name
+                        + "' disabled, account " + other.Character.AccountId + " already has '"
+                        + selected.Character.Name + "' in the profile.", LogLevel.Trace);
+                }
+            }
+        }
+
+        CharactersListView.ItemsSource = selections;
+        UpdateSlotLimit();
         ApplyCharacterSort();
         ValidateSave();
     }
@@ -439,19 +459,29 @@ public partial class ProfileDialog : Window
     //////////////////////////////////////////////////////////////////////////////////////////////////////////////
     // CharacterCheckBox_Click
     //
-    // Click handler for a character checkbox when selecting a character for inclusion in the profile.
+    // Click handler for a character checkbox on the Character Selection tab.  Checking a character disables
+    // the other characters on its account and appends it to the slot assignments as the last slot, so slots
+    // follow the order in which characters were checked.  Unchecking a character re-enables the characters on
+    // its account and removes its slot; the remaining slots are renumbered in order.
+    //
+    // sender:  The checkbox that was clicked.
+    // e:       Event arguments.
     //////////////////////////////////////////////////////////////////////////////////////////////////////////////
     private void CharacterCheckBox_Click(object sender, RoutedEventArgs e)
     {
         IEnumerable<CharacterSelection>? items = CharactersListView.ItemsSource as IEnumerable<CharacterSelection>;
         if (items == null)
         {
+            DebugLog.Write(LogChannel.Profiles, "ProfileDialog.CharacterCheckBox_Click: character list has no items source, ignored.",
+                LogLevel.Warn);
             return;
         }
 
         CharacterSelection? clicked = (sender as CheckBox)?.DataContext as CharacterSelection;
         if (clicked == null)
         {
+            DebugLog.Write(LogChannel.Profiles, "ProfileDialog.CharacterCheckBox_Click: sender is not a character checkbox, ignored.",
+                LogLevel.Warn);
             return;
         }
 
@@ -465,6 +495,19 @@ public partial class ProfileDialog : Window
                     item.IsEnabled = false;
                 }
             }
+
+            if (_slotAssignments.Any(s => s.DatabaseId == clicked.Character.DatabaseId))
+            {
+                DebugLog.Write(LogChannel.Profiles, "ProfileDialog.CharacterCheckBox_Click: '" + clicked.Character.Name
+                    + "' already has a slot.", LogLevel.Trace);
+            }
+            else
+            {
+                _slotAssignments.Add(new SlotAssignment { DatabaseId = clicked.Character.DatabaseId });
+                ReassignSlotNumbers();
+                DebugLog.Write(LogChannel.Profiles, "ProfileDialog.CharacterCheckBox_Click: '" + clicked.Character.Name
+                    + "' checked, appended as slot " + _slotAssignments.Count + ".", LogLevel.Trace);
+            }
         }
         else
         {
@@ -476,8 +519,23 @@ public partial class ProfileDialog : Window
                     item.IsEnabled = true;
                 }
             }
+
+            SlotAssignment? existing = _slotAssignments.FirstOrDefault(s => s.DatabaseId == clicked.Character.DatabaseId);
+            if (existing == null)
+            {
+                DebugLog.Write(LogChannel.Profiles, "ProfileDialog.CharacterCheckBox_Click: '" + clicked.Character.Name
+                    + "' unchecked but had no slot.", LogLevel.Trace);
+            }
+            else
+            {
+                _slotAssignments.Remove(existing);
+                ReassignSlotNumbers();
+                DebugLog.Write(LogChannel.Profiles, "ProfileDialog.CharacterCheckBox_Click: '" + clicked.Character.Name
+                    + "' unchecked, slot removed, " + _slotAssignments.Count + " slots remain.", LogLevel.Trace);
+            }
         }
 
+        UpdateSlotLimit();
         ValidateSave();
     }
 
@@ -618,10 +676,107 @@ public partial class ProfileDialog : Window
     //////////////////////////////////////////////////////////////////////////////////////////////////////////////
     private void ValidateSave()
     {
+        uint? allowed = GetSelectedLayoutSlotCount();
+        bool overLimit = allowed.HasValue && ((uint)_slotAssignments.Count > allowed.Value);
+
         SaveButton.IsEnabled =
             !string.IsNullOrWhiteSpace(ProfileName.Text) &&
             CharactersListView.ItemsSource is IEnumerable<CharacterSelection> items &&
-            items.Any(c => c.IsSelected);
+            items.Any(c => c.IsSelected) &&
+            !overLimit;
+
+        DebugLog.Write(LogChannel.Profiles, "ProfileDialog.ValidateSave: save " + (SaveButton.IsEnabled ? "enabled" : "disabled")
+            + ", overLimit=" + overLimit + ".", LogLevel.Trace);
+    }
+
+    //////////////////////////////////////////////////////////////////////////////////////////////////////////////
+    // GetSelectedLayoutSlotCount
+    //
+    // Looks up the number of slots in the window layout selected for this profile.
+    //
+    // Returns:  The slot count, or null when no layout is selected or the selected layout is not found.
+    //////////////////////////////////////////////////////////////////////////////////////////////////////////////
+    private uint? GetSelectedLayoutSlotCount()
+    {
+        if (!_selectedLayoutId.HasValue)
+        {
+            DebugLog.Write(LogChannel.Profiles, "ProfileDialog.GetSelectedLayoutSlotCount: no layout selected.",
+                LogLevel.Trace);
+            return null;
+        }
+
+        WindowLayout? layout = new WindowLayoutRepository().GetLayoutById(_selectedLayoutId.Value);
+        if (layout == null)
+        {
+            DebugLog.Write(LogChannel.Profiles, "ProfileDialog.GetSelectedLayoutSlotCount: layoutId="
+                + _selectedLayoutId.Value + " not found.", LogLevel.Warn);
+            return null;
+        }
+
+        uint slotCount = (uint)layout.Slots.Count;
+        DebugLog.Write(LogChannel.Profiles, "ProfileDialog.GetSelectedLayoutSlotCount: layout '" + layout.Name
+            + "' has " + slotCount + " slots.", LogLevel.Trace);
+        return slotCount;
+    }
+
+    //////////////////////////////////////////////////////////////////////////////////////////////////////////////
+    // UpdateSlotLimit
+    //
+    // Shows how many slots the profile uses and how many the selected layout allows, and sets which characters
+    // can be checked.  A checked character stays enabled so it can be unchecked.  An unchecked character is
+    // disabled when the profile already uses every slot of the layout, or when another character on its account
+    // is in the profile.  With no layout selected there is no slot limit.
+    //////////////////////////////////////////////////////////////////////////////////////////////////////////////
+    private void UpdateSlotLimit()
+    {
+        uint used = (uint)_slotAssignments.Count;
+        uint? allowed = GetSelectedLayoutSlotCount();
+
+        if (allowed.HasValue)
+        {
+            SlotCountTextBlock.Text = "Slots: " + used + " / " + allowed.Value;
+        }
+        else
+        {
+            SlotCountTextBlock.Text = "Slots: " + used + " (no layout)";
+        }
+
+        IEnumerable<CharacterSelection>? items = CharactersListView.ItemsSource as IEnumerable<CharacterSelection>;
+        if (items == null)
+        {
+            DebugLog.Write(LogChannel.Profiles, "ProfileDialog.UpdateSlotLimit: character list has no items source, "
+                + "nothing enabled or disabled.", LogLevel.Trace);
+            return;
+        }
+
+        bool full = allowed.HasValue && (used >= allowed.Value);
+
+        HashSet<int> accountsInProfile = new HashSet<int>();
+        foreach (SlotAssignment slot in _slotAssignments)
+        {
+            Character? character = CharacterRepository.Instance.GetByDatabaseId(slot.DatabaseId);
+            if (character == null)
+            {
+                DebugLog.Write(LogChannel.Profiles, "ProfileDialog.UpdateSlotLimit: databaseId=" + slot.DatabaseId
+                    + " in the profile is not cached, its account is not blocked.", LogLevel.Warn);
+                continue;
+            }
+            accountsInProfile.Add(character.AccountId);
+        }
+
+        foreach (CharacterSelection item in items)
+        {
+            if (item.IsSelected)
+            {
+                item.IsEnabled = true;
+                continue;
+            }
+
+            item.IsEnabled = !full && !accountsInProfile.Contains(item.Character.AccountId);
+        }
+
+        DebugLog.Write(LogChannel.Profiles, "ProfileDialog.UpdateSlotLimit: used=" + used + " allowed="
+            + (allowed.HasValue ? allowed.Value.ToString() : "none") + " full=" + full + ".", LogLevel.Trace);
     }
 
     //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -686,7 +841,6 @@ public partial class ProfileDialog : Window
         if (SlotAssignmentTab.IsSelected)
         {
             RebuildSlotAssignments();
-            LoadSlotAssignmentLayoutComboBox();
         }
 
         if (KeyboardLayoutTab.IsSelected)
@@ -1175,6 +1329,8 @@ public partial class ProfileDialog : Window
         {
             DebugLog.Write(LogChannel.Profiles, "ProfileDialog.SlotAssignmentLayoutComboBox_SelectionChanged: no layout selected.", LogLevel.Trace);
             _selectedLayoutId = null;
+            UpdateSlotLimit();
+            ValidateSave();
             return;
         }
 
@@ -1659,6 +1815,8 @@ public partial class ProfileDialog : Window
             DebugLog.Write(LogChannel.Profiles, "ProfileDialog.LayoutListView_SelectionChanged: no layout selected.", LogLevel.Trace);
             ClearLayoutSummary();
             _selectedLayoutId = null;
+            UpdateSlotLimit();
+            ValidateSave();
             return;
         }
 
@@ -1666,6 +1824,8 @@ public partial class ProfileDialog : Window
 
         _selectedLayoutId = layout.Id;
         UpdateLayoutSummary(layout);
+        UpdateSlotLimit();
+        ValidateSave();
     }
 
     //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

@@ -58,7 +58,7 @@ public class PipeManager : IDisposable
 
     private void Log(string message)
     {
-        DebugLog.Write(LogChannel.Pipes, $"[{_name}] {message}");
+        DebugLog.Write(LogChannel.Pipes, $"[{_name}] {message}", LogLevel.Trace);
     }
 
     //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -249,7 +249,8 @@ public class PipeManager : IDisposable
             }
             catch (Exception ex)
             {
-                Log($"reader error: {ex.Message}");
+                DebugLog.Write(LogChannel.Pipes, "PipeManager.ReaderLoopAsync: [" + _name + "] reader error: "
+                    + ex.GetType().Name + ": " + ex.Message + "\n" + ex.StackTrace, LogLevel.Error);
             }
 
             if (!lifetimeToken.IsCancellationRequested)
