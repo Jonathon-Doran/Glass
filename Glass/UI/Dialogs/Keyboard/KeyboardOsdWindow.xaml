@@ -9,8 +9,5 @@
         SizeToContent="WidthAndHeight"
         ShowInTaskbar="False"
         MouseLeftButtonDown="Window_MouseLeftButtonDown">
-    <Grid>
-        <controls:KeyboardLayoutControl x:Name="KeyLayoutControl"
-                                         ShowLabel="True"/>
-    </Grid>
+    <Grid x:Name="OsdArea"/>
 </Window>

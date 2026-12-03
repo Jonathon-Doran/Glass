@@ -19,21 +19,27 @@ namespace Glass;
 //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 public partial class KeyboardOsdWindow : Window, IDisplayKeyboardPages
 {
+    private readonly KeyboardOsd _osd;      // the key layout and page shown in the window
+
     //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-    // KeyboardOsdWindow
+    // KeyboardOsdWindow (constructor)
     //
-    // keyboardType:  The keyboard type — determines the grid layout
+    // Creates the window holding the keyboard OSD for a keyboard type.  Escape hides the window.
+    //
+    // keyboardType:  The keyboard type, which determines the key layout drawn.
     //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
     public KeyboardOsdWindow(KeyboardType keyboardType)
     {
         InitializeComponent();
-        KeyLayoutControl.Device = keyboardType;
-        DebugLog.Write(LogChannel.Input, $"KeyboardOsdWindow: created for {keyboardType}.");
+        _osd = new KeyboardOsd(keyboardType);
+        OsdArea.Children.Add(_osd);
+        DebugLog.Write(LogChannel.Input, "KeyboardOsdWindow: created for " + keyboardType + ".", LogLevel.Trace);
 
         KeyDown += (s, e) =>
         {
             if (e.Key == System.Windows.Input.Key.Escape)
             {
+                DebugLog.Write(LogChannel.Input, "KeyboardOsdWindow: Escape pressed, window hidden.", LogLevel.Trace);
                 Hide();
             }
         };
@@ -42,36 +48,29 @@ public partial class KeyboardOsdWindow : Window, IDisplayKeyboardPages
     //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
     // SetPage
     //
-    // Updates the OSD to display the given page name and key bindings.
+    // Shows the given page name and key display states in the window.  Called on the window's UI thread.
     //
-    // pageName:  The name of the active page
-    // keys:      The key display data for the page
+    // pageName:  The name of the page.
+    // keys:      The display state of each bound key, keyed by key name.
     //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
     public void SetPage(string pageName, Dictionary<string, KeyDisplay> keys)
     {
-        DebugLog.Write(LogChannel.Input, $"KeyboardOsdWindow.SetPage: page='{pageName}'.");
-
-        Dispatcher.Invoke(() =>
-        {
-            KeyLayoutControl.PageName = pageName;
-            KeyLayoutControl.Keys = keys;
-        });
+        _osd.SetPage(pageName, keys);
+        DebugLog.Write(LogChannel.Input, "KeyboardOsdWindow.SetPage: page '" + pageName + "' shown.", LogLevel.Trace);
     }
 
     //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
     // UpdateKey
     //
-    // Updates the display state of a single key in the OSD.
+    // Redraws one key in the window with the given display state.  Called on the window's UI thread.
     //
-    // keyDisplay:  The new display state for the key
+    // keyDisplay:  The key's new display state.
     //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
     public void UpdateKey(KeyDisplay keyDisplay)
     {
-        DebugLog.Write(LogChannel.Input, $"KeyboardOsdWindow.UpdateKey: key='{keyDisplay.KeyName}'.");
-        Dispatcher.Invoke(() =>
-        {
-            KeyLayoutControl.UpdateKey(keyDisplay);
-        });
+        _osd.UpdateKey(keyDisplay);
+        DebugLog.Write(LogChannel.Input, "KeyboardOsdWindow.UpdateKey: key '" + keyDisplay.KeyName + "' redrawn.",
+            LogLevel.Trace);
     }
 
     //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -87,19 +86,14 @@ public partial class KeyboardOsdWindow : Window, IDisplayKeyboardPages
     //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
     // SetKeyDown
     //
-    // Sets or clears the momentary pressed visual for a single key.  Safe to
-    // call from any thread — the update is queued onto the window's
-    // dispatcher without blocking the caller.
+    // Sets or clears the momentary pressed visual for one key in the window.  Called on the window's UI thread.
     //
-    // keyName:  The physical key name e.g. "G1", "X-14"
-    // isDown:   True while the physical key is held
+    // keyName:  The physical key name, e.g. "G1" or "X-14".
+    // isDown:   True while the key is held.
     //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
     public void SetKeyDown(string keyName, bool isDown)
     {
-        Dispatcher.BeginInvoke(() =>
-        {
-            KeyLayoutControl.SetKeyDown(keyName, isDown);
-        });
+        _osd.SetKeyDown(keyName, isDown);
     }
 
     //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

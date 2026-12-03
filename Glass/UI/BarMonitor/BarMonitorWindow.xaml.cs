@@ -81,7 +81,7 @@ public partial class BarMonitorWindow : Window
     public BarMonitorWindow()
     {
         InitializeComponent();
-        _keyboardOsdHost = new KeyboardOsdHost(CreateKeyboardTile);
+        _keyboardOsdHost = new KeyboardOsdHost(CreateKeyboardDisplay);
 
         // Temporary: a text tile with styled spans, aligned fixed text, a replaced line, a removed line and enough
         // lines to scroll, removed when real tiles exist.
@@ -243,21 +243,21 @@ public partial class BarMonitorWindow : Window
     }
 
     //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-    // CreateKeyboardTile
+    // CreateKeyboardDisplay
     //
-    // Creates a collapsed keyboard OSD tile for a keyboard device and adds it to the tile area.
+    // Creates the bar monitor keyboard OSD display for a keyboard device, drawn over the tile area when shown.  It is
+    // not shown when created.
     //
-    // device:  The keyboard device the tile shows.
+    // device:  The keyboard device the display shows.
     //
-    // Returns the new tile.
+    // Returns the new display.
     //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-    private IDisplayKeyboardPages CreateKeyboardTile(HidDeviceInstance device)
+    private IDisplayKeyboardPages CreateKeyboardDisplay(HidDeviceInstance device)
     {
-        KeyboardOsdTile tile = new KeyboardOsdTile(device.Type);
-        TileArea.Children.Add(tile);
-        DebugLog.Write(LogChannel.UI, "BarMonitorWindow.CreateKeyboardTile: tile for " + device
-            + " added to the tile area.", defaultLoglevel);
-        return tile;
+        KeyboardOsdBarDisplay display = new KeyboardOsdBarDisplay(device.Type, TileArea);
+        DebugLog.Write(LogChannel.UI, "BarMonitorWindow.CreateKeyboardDisplay: display for " + device + " created.",
+            defaultLoglevel);
+        return display;
     }
 
     //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

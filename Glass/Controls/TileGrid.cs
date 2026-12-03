@@ -8,7 +8,9 @@ namespace Glass.Controls;
 //
 // The bar monitor's tile area: A grid of equal cells whose number of columns and rows comes from the theme.  Each
 // tile occupies the cells given by its fixed origin and its span.  The grid records which tile occupies each cell
-// and which tiles are placed.  All members are called on the UI thread that owns the grid.
+// and which tiles are placed.  One tile at a time may be drawn as an overlay above the placed tiles; it is not recorded
+// in the cells, and the tiles it covers are collapsed while it is shown.  All members are called on the UI thread that
+// owns the grid.
 //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 public class TileGrid : Grid
 {
@@ -21,6 +23,12 @@ public class TileGrid : Grid
     private readonly BarTile?[,] _cells;
     private readonly List<BarTile> _tiles = new List<BarTile>();
 
+    // overlay storage
+    private const int OverlayZIndex = 1;                                // draws the overlay above the placed tiles
+    private readonly List<BarTile> _coveredTiles = new List<BarTile>(); // tiles collapsed by the overlay
+
+    // The tile drawn over the grid, or null when no overlay is shown.
+    public BarTile? Overlay { get; private set; } = null;
     //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
     // TileGrid (constructor)
     //
@@ -172,6 +180,114 @@ public class TileGrid : Grid
         Children.Remove(tile);
         DebugLog.Write(LogChannel.UI, "TileGrid.Remove: '" + tile.TileType + "' removed from column "
             + tile.OriginColumn + ", row " + tile.OriginRow + ".", defaultLoglevel);
+        return true;
+    }
+
+    //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+    // ShowOverlay
+    //
+    // Draws a tile above the placed tiles at its fixed origin, covering its span, without recording it in the cells.
+    // Every placed tile that covers any cell of the span is collapsed entirely and remembered.  When a different
+    // overlay is shown, it is taken down first, so only the most recent overlay is shown.  When the tile is already the
+    // overlay, nothing changes.  The request is refused when the tile is placed in the grid or its span extends past
+    // the grid.
+    //
+    // overlay:  The tile to draw over the grid.
+    //
+    // Returns true when the tile is the overlay afterward, false when the request was refused.
+    //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+    public bool ShowOverlay(BarTile overlay)
+    {
+        if (_tiles.Contains(overlay))
+        {
+            DebugLog.Write(LogChannel.UI, "TileGrid.ShowOverlay: '" + overlay.TileType
+                + "' is placed in the grid and cannot be an overlay; refused.", LogLevel.Error);
+            return false;
+        }
+
+        if (Overlay == overlay)
+        {
+            DebugLog.Write(LogChannel.UI, "TileGrid.ShowOverlay: '" + overlay.TileType
+                + "' is already the overlay; nothing changed.", defaultLoglevel);
+            return true;
+        }
+
+        uint endColumn = overlay.OriginColumn + overlay.Columns;
+        uint endRow = overlay.OriginRow + overlay.Rows;
+        if (endColumn > _columns || endRow > _rows)
+        {
+            DebugLog.Write(LogChannel.UI, "TileGrid.ShowOverlay: '" + overlay.TileType + "' at column "
+                + overlay.OriginColumn + ", row " + overlay.OriginRow + ", " + overlay.Columns + " by " + overlay.Rows
+                + " cells, extends past the " + _columns + " by " + _rows + " grid; refused.", LogLevel.Error);
+            return false;
+        }
+
+        if (Overlay != null)
+        {
+            DebugLog.Write(LogChannel.UI, "TileGrid.ShowOverlay: '" + Overlay.TileType + "' replaced by '"
+                + overlay.TileType + "'.", defaultLoglevel);
+            HideOverlay(Overlay);
+        }
+
+        foreach (BarTile tile in _tiles)
+        {
+            bool overlaps = tile.OriginColumn < endColumn && overlay.OriginColumn < tile.OriginColumn + tile.Columns
+                && tile.OriginRow < endRow && overlay.OriginRow < tile.OriginRow + tile.Rows;
+            if (!overlaps)
+            {
+                continue;
+            }
+
+            tile.Visibility = Visibility.Collapsed;
+            _coveredTiles.Add(tile);
+            DebugLog.Write(LogChannel.UI, "TileGrid.ShowOverlay: '" + tile.TileType + "' collapsed under '"
+                + overlay.TileType + "'.", defaultLoglevel);
+        }
+
+        Grid.SetColumn(overlay, (int)overlay.OriginColumn);
+        Grid.SetRow(overlay, (int)overlay.OriginRow);
+        Grid.SetColumnSpan(overlay, (int)overlay.Columns);
+        Grid.SetRowSpan(overlay, (int)overlay.Rows);
+        Panel.SetZIndex(overlay, OverlayZIndex);
+        Children.Add(overlay);
+        Overlay = overlay;
+        DebugLog.Write(LogChannel.UI, "TileGrid.ShowOverlay: '" + overlay.TileType + "' shown at column "
+            + overlay.OriginColumn + ", row " + overlay.OriginRow + ", " + overlay.Columns + " by " + overlay.Rows
+            + " cells, " + _coveredTiles.Count + " tile(s) collapsed.", defaultLoglevel);
+        return true;
+    }
+
+    //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+    // HideOverlay
+    //
+    // Takes down the overlay and shows every tile it collapsed.  When the tile is not the overlay, nothing changes.
+    //
+    // overlay:  The tile to take down.
+    //
+    // Returns true when the overlay was taken down, false when the tile was not the overlay.
+    //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+    public bool HideOverlay(BarTile overlay)
+    {
+        if (Overlay != overlay)
+        {
+            DebugLog.Write(LogChannel.UI, "TileGrid.HideOverlay: '" + overlay.TileType
+                + "' is not the overlay; nothing changed.", defaultLoglevel);
+            return false;
+        }
+
+        Children.Remove(overlay);
+        Overlay = null;
+        foreach (BarTile tile in _coveredTiles)
+        {
+            tile.Visibility = Visibility.Visible;
+            DebugLog.Write(LogChannel.UI, "TileGrid.HideOverlay: '" + tile.TileType + "' shown again.",
+                defaultLoglevel);
+        }
+
+        uint restored = (uint)_coveredTiles.Count;
+        _coveredTiles.Clear();
+        DebugLog.Write(LogChannel.UI, "TileGrid.HideOverlay: '" + overlay.TileType + "' taken down, " + restored
+            + " tile(s) shown again.", defaultLoglevel);
         return true;
     }
 }
