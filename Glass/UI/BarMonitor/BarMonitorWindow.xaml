@@ -7,6 +7,7 @@
         ShowInTaskbar="False"
         WindowStartupLocation="Manual"
         ShowActivated="False"
+        xmlns:controls="clr-namespace:Glass.Controls"
         Background="{StaticResource GlassPanelBrush}"
         SourceInitialized="Window_SourceInitialized">
 
@@ -16,9 +17,9 @@
             <Setter Property="Height" Value="88"/>
             <Setter Property="Margin" Value="4"/>
             <Setter Property="FontSize" Value="18"/>
-            <Setter Property="Foreground" Value="{StaticResource GlassAccentBrush}"/>
+            <Setter Property="Foreground" Value="{StaticResource GlassGreenMidBrush}"/>
             <Setter Property="Background" Value="{StaticResource GlassPanelBrush}"/>
-            <Setter Property="BorderBrush" Value="{StaticResource GlassAccentBrush}"/>
+            <Setter Property="BorderBrush" Value="{StaticResource GlassGreenMidBrush}"/>
             <Setter Property="BorderThickness" Value="{StaticResource GlassBorderThickness}"/>
             <Setter Property="Template">
                 <Setter.Value>
@@ -29,7 +30,7 @@
                                 BorderThickness="{TemplateBinding BorderThickness}"
                                 CornerRadius="3">
                             <Border.Effect>
-                                <DropShadowEffect Color="{StaticResource GlassAccentColor}"
+                                <DropShadowEffect Color="{StaticResource GlassGreenMidColor}"
                                                   BlurRadius="{StaticResource GlassGlowRadius}"
                                                   Opacity="{StaticResource GlassGlowOpacity}"
                                                   ShadowDepth="0"
@@ -42,7 +43,7 @@
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsPressed" Value="True">
-                                <Setter TargetName="ButtonBorder" Property="Background" Value="{StaticResource GlassAccentBrush}"/>
+                                <Setter TargetName="ButtonBorder" Property="Background" Value="{StaticResource GlassGoldMidBrush}"/>
                                 <Setter TargetName="ButtonContent" Property="TextElement.Foreground" Value="{StaticResource GlassPanelBrush}"/>
                             </Trigger>
                         </ControlTemplate.Triggers>
@@ -57,14 +58,23 @@
             <ColumnDefinition Width="96"/>
             <ColumnDefinition Width="*"/>
         </Grid.ColumnDefinitions>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="{StaticResource GlassLightBarHeight}"/>
+            <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
 
-        <StackPanel x:Name="ControlStrip" Grid.Column="0" Orientation="Vertical">
+        <StackPanel x:Name="ControlStrip" Grid.Column="0" Grid.Row="0" Grid.RowSpan="2" Orientation="Vertical">
             <Button x:Name="KeepaliveButton"
                     Content="UCS"
                     Style="{StaticResource StripButtonStyle}"
                     Click="KeepaliveButton_Click"/>
         </StackPanel>
 
-        <StackPanel x:Name="TileArea" Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Top"/>
+        <!-- Temporary: outline marking the light bar's space until the light bar exists. -->
+        <Border x:Name="LightBar" Grid.Column="1" Grid.Row="0"
+                BorderBrush="{StaticResource GlassCyanMidBrush}"
+                BorderThickness="{StaticResource GlassBorderThickness}"/>
+ 
+        <controls:TileGrid x:Name="TileArea" Grid.Column="1" Grid.Row="1"/>
     </Grid>
 </Window>

@@ -1,4 +1,5 @@
-﻿using Glass.Core;
+﻿using Glass.Controls;
+using Glass.Core;
 using Glass.Core.Logging;
 using Glass.Input;
 using System.Runtime.InteropServices;
@@ -53,6 +54,26 @@ public partial class BarMonitorWindow : Window
     {
         InitializeComponent();
         _keyboardOsdHost = new KeyboardOsdHost(CreateKeyboardTile);
+
+        // Temporary: test tiles of mixed sizes at fixed positions, including one that overlaps the map and is refused,
+        // removed when real tiles exist.
+        BarTile[] testTiles =
+        {
+            new BarTile("Membership", 0, 0, 1, 2, FrameScheme.Cyan),
+            new BarTile("Sessions", 1, 0, 1, 1, FrameScheme.Magenta),
+            new BarTile("Wide", 1, 1, 2, 1, FrameScheme.Gold),
+            new BarTile("Single", 3, 0, 1, 1, FrameScheme.Red),
+            new BarTile("Map", 4, 0, 2, 2, FrameScheme.Green),
+            new BarTile("Overlap", 5, 1, 1, 1, FrameScheme.Red)
+        };
+        foreach (BarTile testTile in testTiles)
+        {
+            testTile.Title = testTile.TileType;
+            bool placed = TileArea.Place(testTile);
+            DebugLog.Write(LogChannel.UI, "BarMonitorWindow: test tile '" + testTile.TileType + "' placed: " + placed
+                + ".", LogLevel.Trace);
+        }
+
         DebugLog.Write(LogChannel.UI, "BarMonitorWindow: created, keyboard OSD host started.", defaultLoglevel);
     }
 

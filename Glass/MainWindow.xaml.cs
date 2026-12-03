@@ -186,6 +186,10 @@ public partial class MainWindow : Window
         DebugLog.AddHandler(LogSink.Aux4LogFile, aux4Handler);
         DebugLog.Route(LogChannel.InferenceDebug, LogSink.Aux4LogFile);
 
+        GlassDebugLogHandler aux5Handler = new GlassDebugLogHandler("ui.log");
+        DebugLog.AddHandler(LogSink.Aux5LogFile, aux5Handler);
+        DebugLog.Route(LogChannel.UI, LogSink.Aux5LogFile);
+
         // This is the main window's console
         GlassConsoleLogHandler consoleHandler = new GlassConsoleLogHandler(ConsoleOutput, ConsoleScroller);
         DebugLog.AddHandler(LogSink.GlassConsole, consoleHandler);

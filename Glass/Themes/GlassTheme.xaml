@@ -3,19 +3,83 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:sys="clr-namespace:System;assembly=mscorlib">
 
-    <!-- Theme colors.  Each value is defined only here.  Templates whose brush colors are animated build their own
-         brushes from these Colors; everything else uses the brushes below. -->
-    <Color x:Key="GlassAccentColor">#FF00FF88</Color>
+    <!-- Panel background. -->
     <Color x:Key="GlassPanelColor">#FF000000</Color>
-    <Color x:Key="GlassHighlightColor">#FFFFD700</Color>
-
-    <SolidColorBrush x:Key="GlassAccentBrush" Color="{StaticResource GlassAccentColor}"/>
     <SolidColorBrush x:Key="GlassPanelBrush" Color="{StaticResource GlassPanelColor}"/>
-    <SolidColorBrush x:Key="GlassHighlightBrush" Color="{StaticResource GlassHighlightColor}"/>
 
-    <!-- Neon outline: border thickness in WPF units, and the glow drawn around it in the outline's color. -->
-    <Thickness x:Key="GlassBorderThickness">1.5</Thickness>
+    <!-- Color families.  Each family has three shades: Core is the near-white center of a neon line, Mid is the
+         saturated glow next to it, and Outer is the soft glow farthest out.  Each value is defined only here.
+         Templates whose brush colors are animated build their own brushes from these Colors; everything else uses
+         the brushes. -->
+    <Color x:Key="GlassGreenCoreColor">#FFE0FFF0</Color>
+    <Color x:Key="GlassGreenMidColor">#FF00DA00</Color>
+    <Color x:Key="GlassGreenOuterColor">#FF00DA00</Color>
+
+    <Color x:Key="GlassCyanCoreColor">#FFE0FCFF</Color>
+    <Color x:Key="GlassCyanMidColor">#FF00D1D1</Color>
+    <Color x:Key="GlassCyanOuterColor">#FF00D1D1</Color>
+
+    <Color x:Key="GlassMagentaCoreColor">#FFFFE0FF</Color>
+    <Color x:Key="GlassMagentaMidColor">#FFFF95FF</Color>
+    <Color x:Key="GlassMagentaOuterColor">#FFFF95FF</Color>
+
+    <Color x:Key="GlassRedCoreColor">#FFFFF0F0</Color>
+    <Color x:Key="GlassRedMidColor">#FFFFA3A3</Color>
+    <Color x:Key="GlassRedOuterColor">#FFFFA3A3</Color>
+
+    <Color x:Key="GlassGoldCoreColor">#FFFFF8DC</Color>
+    <Color x:Key="GlassGoldMidColor">#FFC2C200</Color>
+    <Color x:Key="GlassGoldOuterColor">#FFC2C200</Color>
+
+    <SolidColorBrush x:Key="GlassGreenCoreBrush" Color="{StaticResource GlassGreenCoreColor}"/>
+    <SolidColorBrush x:Key="GlassGreenMidBrush" Color="{StaticResource GlassGreenMidColor}"/>
+    <SolidColorBrush x:Key="GlassGreenOuterBrush" Color="{StaticResource GlassGreenOuterColor}"/>
+
+    <SolidColorBrush x:Key="GlassCyanCoreBrush" Color="{StaticResource GlassCyanCoreColor}"/>
+    <SolidColorBrush x:Key="GlassCyanMidBrush" Color="{StaticResource GlassCyanMidColor}"/>
+    <SolidColorBrush x:Key="GlassCyanOuterBrush" Color="{StaticResource GlassCyanOuterColor}"/>
+
+    <SolidColorBrush x:Key="GlassMagentaCoreBrush" Color="{StaticResource GlassMagentaCoreColor}"/>
+    <SolidColorBrush x:Key="GlassMagentaMidBrush" Color="{StaticResource GlassMagentaMidColor}"/>
+    <SolidColorBrush x:Key="GlassMagentaOuterBrush" Color="{StaticResource GlassMagentaOuterColor}"/>
+
+    <SolidColorBrush x:Key="GlassRedCoreBrush" Color="{StaticResource GlassRedCoreColor}"/>
+    <SolidColorBrush x:Key="GlassRedMidBrush" Color="{StaticResource GlassRedMidColor}"/>
+    <SolidColorBrush x:Key="GlassRedOuterBrush" Color="{StaticResource GlassRedOuterColor}"/>
+
+    <SolidColorBrush x:Key="GlassGoldCoreBrush" Color="{StaticResource GlassGoldCoreColor}"/>
+    <SolidColorBrush x:Key="GlassGoldMidBrush" Color="{StaticResource GlassGoldMidColor}"/>
+    <SolidColorBrush x:Key="GlassGoldOuterBrush" Color="{StaticResource GlassGoldOuterColor}"/>
+
+    <!-- Single-layer outline: border thickness in WPF units, and the glow drawn around it in the outline's color.
+         Used by outlines drawn with one layer, until they move to the layered frame. -->
+    <Thickness x:Key="GlassBorderThickness">3</Thickness>
     <sys:Double x:Key="GlassGlowRadius">11</sys:Double>
     <sys:Double x:Key="GlassGlowOpacity">0.7</sys:Double>
 
+
+    <!-- Layered frame.  Three borders on one rectangle: a sharp core line, a mid glow and an outer glow.  The mid
+         and outer borders are blurred and are centered on the core line.  The margin is the space outside the
+         frame left for the glow; the padding is the space between the core line and the content. -->
+    <Thickness x:Key="GlassFrameCoreThickness">2</Thickness>
+
+    <Thickness x:Key="GlassFrameMidThickness">6</Thickness>
+    <sys:Double x:Key="GlassFrameMidBlurRadius">4</sys:Double>
+    <sys:Double x:Key="GlassFrameMidOpacity">1.0</sys:Double>
+
+    <Thickness x:Key="GlassFrameOuterThickness">8</Thickness>
+    <sys:Double x:Key="GlassFrameOuterBlurRadius">16</sys:Double>
+    <sys:Double x:Key="GlassFrameOuterOpacity">0.8</sys:Double>
+    
+    <CornerRadius x:Key="GlassFrameCornerRadius">3</CornerRadius>
+    <Thickness x:Key="GlassFrameMargin">8</Thickness>
+    <Thickness x:Key="GlassFramePadding">8</Thickness>
+
+    <sys:Double x:Key="GlassTileTitleFontSize">18</sys:Double>
+    <Thickness x:Key="GlassTileTitleMargin">0,0,0,4</Thickness>
+    <GridLength x:Key="GlassLightBarHeight">40</GridLength>
+
+    <!-- Tiles occupy one or more cells on the monitor.  These are sized to fit a 6x2 grid -->
+    <sys:UInt32 x:Key="GlassTileGridColumns">6</sys:UInt32>
+    <sys:UInt32 x:Key="GlassTileGridRows">2</sys:UInt32>
 </ResourceDictionary>

@@ -60,6 +60,7 @@ public enum LogSink
     Aux2LogFile,                // spare log file
     Aux3LogFile,
     Aux4LogFile,
+    Aux5LogFile,
     InferenceDebugLogfile,
     SpecimenLogfile,
     Count
