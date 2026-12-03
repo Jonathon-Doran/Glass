@@ -7,6 +7,7 @@
         ShowInTaskbar="False"
         WindowStartupLocation="Manual"
         ShowActivated="False"
+        Cursor="None"
         xmlns:controls="clr-namespace:Glass.Controls"
         Background="{StaticResource GlassPanelBrush}"
         SourceInitialized="Window_SourceInitialized">

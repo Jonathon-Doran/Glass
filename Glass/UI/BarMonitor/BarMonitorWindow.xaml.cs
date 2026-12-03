@@ -35,6 +35,34 @@ public partial class BarMonitorWindow : Window
     [DllImport("user32.dll", EntryPoint = "SetWindowLongPtrW", SetLastError = true)]
     private static extern IntPtr SetWindowLongPtr(IntPtr hWnd, int index, IntPtr newValue);
 
+    // Values of the Win32 FEEDBACK_TYPE enumeration that apply to touch.
+    private enum FeedbackType : int
+    {
+        TouchContactVisualization = 1,
+        TouchTap = 7,
+        TouchDoubleTap = 8,
+        TouchPressAndHold = 9,
+        TouchRightTap = 10,
+        GesturePressAndTap = 11
+    }
+
+    // The touch feedback visuals turned off on the window.
+    private static readonly FeedbackType[] DisabledFeedback =
+    {
+        FeedbackType.TouchContactVisualization,
+        FeedbackType.TouchTap,
+        FeedbackType.TouchDoubleTap,
+        FeedbackType.TouchPressAndHold,
+        FeedbackType.TouchRightTap,
+        FeedbackType.GesturePressAndTap
+    };
+
+    // Turn one feedback visual on or off for a window
+    [DllImport("user32.dll", SetLastError = true)]
+    private static extern bool SetWindowFeedbackSetting(IntPtr hWnd, FeedbackType feedback, uint flags, uint size,
+        ref int configuration);
+
+    private bool _boundaryFeedbackReported = false; // true when boundary feedback suppressed and logged
 
     //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
     // IsPlaced
@@ -55,11 +83,30 @@ public partial class BarMonitorWindow : Window
         InitializeComponent();
         _keyboardOsdHost = new KeyboardOsdHost(CreateKeyboardTile);
 
+        // Temporary: a text tile with styled spans, aligned fixed text, a replaced line, a removed line and enough
+        // lines to scroll, removed when real tiles exist.
+        TextTile textTile = new TextTile("TextTest", 0, 0, 1, 2, FrameScheme.Cyan);
+        textTile.SetLine("heading", new TextSpan("Text test", TextStyle.Emphasis));
+        textTile.SetLine("healer", new TextSpan("Healer: ", TextStyle.Dim), new TextSpan("first value", TextStyle.Normal));
+        textTile.SetLine("removed", new TextSpan("This line should not appear", TextStyle.Warning));
+        textTile.SetLine("warning", new TextSpan("Ward 3 has no healer", TextStyle.Warning));
+        textTile.SetLine("fixed0", new TextSpan("Spell      Pct  Mana", TextStyle.Fixed));
+        textTile.SetLine("fixed1", new TextSpan("Heal        80   120", TextStyle.Fixed));
+        textTile.SetLine("fixed2", new TextSpan("Big Heal    45   300", TextStyle.Fixed));
+        for (uint index = 1; index <= 40; index++)
+        {
+            textTile.SetLine("filler" + index, new TextSpan("Filler line " + index, TextStyle.Normal));
+        }
+
+        textTile.SetLine("healer", new TextSpan("Healer: ", TextStyle.Dim),
+            new TextSpan("replaced value", TextStyle.Normal));
+        textTile.RemoveLine("removed");
+
         // Temporary: test tiles of mixed sizes at fixed positions, including one that overlaps the map and is refused,
         // removed when real tiles exist.
         BarTile[] testTiles =
         {
-            new BarTile("Membership", 0, 0, 1, 2, FrameScheme.Cyan),
+            textTile,
             new BarTile("Sessions", 1, 0, 1, 1, FrameScheme.Magenta),
             new BarTile("Wide", 1, 1, 2, 1, FrameScheme.Gold),
             new BarTile("Single", 3, 0, 1, 1, FrameScheme.Red),
@@ -92,6 +139,7 @@ public partial class BarMonitorWindow : Window
     {
         IntPtr handle = new WindowInteropHelper(this).Handle;
         AddNoActivateStyle(handle);
+        DisableTouchFeedback(handle);
 
         string pnpId = Properties.Settings.Default.BarMonitorPnpId;
         MonitorBounds? bounds = MonitorInfoHelper.FindMonitorBounds(pnpId);
@@ -153,6 +201,33 @@ public partial class BarMonitorWindow : Window
     }
 
     //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+    // DisableTouchFeedback
+    //
+    // Turns off each touch feedback visual in DisabledFeedback for the window, so Windows draws nothing at the finger
+    // when the window is touched.  A setting that cannot be changed is logged and the remaining settings are still
+    // applied.
+    //
+    // handle:  The window's handle.
+    //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+    private void DisableTouchFeedback(IntPtr handle)
+    {
+        foreach (FeedbackType type in DisabledFeedback)
+        {
+            int enabled = 0;
+            bool changed = SetWindowFeedbackSetting(handle, type, 0, (uint)sizeof(int), ref enabled);
+            if (!changed)
+            {
+                DebugLog.Write(LogChannel.UI, "BarMonitorWindow.DisableTouchFeedback: " + type
+                    + " could not be turned off, Win32 error " + Marshal.GetLastWin32Error() + ".", LogLevel.Error);
+                continue;
+            }
+
+            DebugLog.Write(LogChannel.UI, "BarMonitorWindow.DisableTouchFeedback: " + type + " turned off.",
+                defaultLoglevel);
+        }
+    }
+
+    //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
     // KeepaliveButton_Click
     //
     // Turns the UCS keepalive off when it is running, and on when it is stopped.
@@ -197,5 +272,24 @@ public partial class BarMonitorWindow : Window
         _keyboardOsdHost.Close();
         DebugLog.Write(LogChannel.UI, "BarMonitorWindow.OnClosed: keyboard OSD host closed.", defaultLoglevel);
         base.OnClosed(e);
+    }
+
+    //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+    // OnManipulationBoundaryFeedback
+    //
+    // Marks boundary feedback as handled and does not pass it on, so a touch pan that reaches the end of scrolling
+    // content does not move the window.  The first suppression is logged.
+    //
+    // e:  The boundary feedback event data.
+    //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+    protected override void OnManipulationBoundaryFeedback(System.Windows.Input.ManipulationBoundaryFeedbackEventArgs e)
+    {
+        e.Handled = true;
+        if (!_boundaryFeedbackReported)
+        {
+            _boundaryFeedbackReported = true;
+            DebugLog.Write(LogChannel.UI, "BarMonitorWindow.OnManipulationBoundaryFeedback: boundary feedback "
+                + "suppressed; the window will not move when a pan reaches the end of its content.", defaultLoglevel);
+        }
     }
 }

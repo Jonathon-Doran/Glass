@@ -82,4 +82,61 @@
     <!-- Tiles occupy one or more cells on the monitor.  These are sized to fit a 6x2 grid -->
     <sys:UInt32 x:Key="GlassTileGridColumns">6</sys:UInt32>
     <sys:UInt32 x:Key="GlassTileGridRows">2</sys:UInt32>
+
+    <!-- Text tile rows.  Each row is a label followed by its value. -->
+    <sys:Double x:Key="GlassTextRowFontSize">16</sys:Double>
+    <Thickness x:Key="GlassTextRowMargin">0,0,0,2</Thickness>
+    <Thickness x:Key="GlassTextLabelMargin">0,0,12,0</Thickness>
+    <Color x:Key="GlassTextLabelColor">#FFA0A0A0</Color>
+    <Color x:Key="GlassTextValueColor">#FFF0F0F0</Color>
+    <SolidColorBrush x:Key="GlassTextLabelBrush" Color="{StaticResource GlassTextLabelColor}"/>
+    <SolidColorBrush x:Key="GlassTextValueBrush" Color="{StaticResource GlassTextValueColor}"/>
+
+    <!-- Text styles.  A text tile draws each span of text in one of these named styles. -->
+    <Color x:Key="GlassTextNormalColor">#FFF0F0F0</Color>
+    <Color x:Key="GlassTextDimColor">#FFA0A0A0</Color>
+    <SolidColorBrush x:Key="GlassTextNormalBrush" Color="{StaticResource GlassTextNormalColor}"/>
+    <SolidColorBrush x:Key="GlassTextDimBrush" Color="{StaticResource GlassTextDimColor}"/>
+    <FontFamily x:Key="GlassTextFontFamily">Segoe UI</FontFamily>
+    <FontFamily x:Key="GlassTextFixedFontFamily">Consolas</FontFamily>
+    <sys:Double x:Key="GlassTextFontSize">16</sys:Double>
+    <Thickness x:Key="GlassTextLineMargin">0,0,0,2</Thickness>
+
+    <Style x:Key="GlassTextNormalStyle" TargetType="{x:Type Run}">
+        <Setter Property="FontFamily" Value="{StaticResource GlassTextFontFamily}"/>
+        <Setter Property="FontSize" Value="{StaticResource GlassTextFontSize}"/>
+        <Setter Property="FontWeight" Value="Normal"/>
+        <Setter Property="Foreground" Value="{StaticResource GlassTextNormalBrush}"/>
+    </Style>
+    <Style x:Key="GlassTextDimStyle" TargetType="{x:Type Run}">
+        <Setter Property="FontFamily" Value="{StaticResource GlassTextFontFamily}"/>
+        <Setter Property="FontSize" Value="{StaticResource GlassTextFontSize}"/>
+        <Setter Property="FontWeight" Value="Normal"/>
+        <Setter Property="Foreground" Value="{StaticResource GlassTextDimBrush}"/>
+    </Style>
+    <Style x:Key="GlassTextEmphasisStyle" TargetType="{x:Type Run}">
+        <Setter Property="FontFamily" Value="{StaticResource GlassTextFontFamily}"/>
+        <Setter Property="FontSize" Value="{StaticResource GlassTextFontSize}"/>
+        <Setter Property="FontWeight" Value="SemiBold"/>
+        <Setter Property="Foreground" Value="{StaticResource GlassTextNormalBrush}"/>
+    </Style>
+    <Style x:Key="GlassTextWarningStyle" TargetType="{x:Type Run}">
+        <Setter Property="FontFamily" Value="{StaticResource GlassTextFontFamily}"/>
+        <Setter Property="FontSize" Value="{StaticResource GlassTextFontSize}"/>
+        <Setter Property="FontWeight" Value="SemiBold"/>
+        <Setter Property="Foreground" Value="{StaticResource GlassGoldMidBrush}"/>
+    </Style>
+    <Style x:Key="GlassTextFixedStyle" TargetType="{x:Type Run}">
+        <Setter Property="FontFamily" Value="{StaticResource GlassTextFixedFontFamily}"/>
+        <Setter Property="FontSize" Value="{StaticResource GlassTextFontSize}"/>
+        <Setter Property="FontWeight" Value="Normal"/>
+        <Setter Property="Foreground" Value="{StaticResource GlassTextNormalBrush}"/>
+    </Style>
+
+    <!-- Shared scroll.  Content that does not fit scrolls vertically, and a vertical touch drag pans it. -->
+    <Style x:Key="GlassScrollStyle" TargetType="{x:Type ScrollViewer}">
+        <Setter Property="PanningMode" Value="VerticalOnly"/>
+        <Setter Property="VerticalScrollBarVisibility" Value="Auto"/>
+        <Setter Property="HorizontalScrollBarVisibility" Value="Disabled"/>
+    </Style>
 </ResourceDictionary>
