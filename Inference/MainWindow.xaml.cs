@@ -129,8 +129,9 @@ public partial class MainWindow : Window
         GlassContext.PacketBus.Subscribe(HandleAppPacket);
 
         GlassContext.BufferPool = new BufferPool(
-            new uint[] { 16,   64,    256,   512,  640,  768,  1024, 2048, 16384, 65536, 262144, 524288 },
-            new uint[] { 1000, 10000, 10000, 2000, 8000, 8000, 1000, 1000, 1000, 20, 20, 20 });
+            new uint[] { 16, 64, 256, 512, 640, 768, 1024, 2048, 16384, 65536, 262144, 524288 },
+            new uint[] { 1000, 10000, 10000, 2000, 8000, 8000, 2000, 2000, 2000, 30, 30, 20 });
+
         GcMonitor.Start(5);
     }
     private void InitializeLogging()
@@ -173,9 +174,9 @@ public partial class MainWindow : Window
         DebugLog.AddHandler(LogSink.Aux2LogFile, aux2Handler);
         DebugLog.Route(LogChannel.Healing, LogSink.Aux2LogFile);
 
-        GlassDebugLogHandler aux3LogHandler = new GlassDebugLogHandler("database.log");
+        GlassDebugLogHandler aux3LogHandler = new GlassDebugLogHandler("opcodes.log");
         DebugLog.AddHandler(LogSink.Aux3LogFile, aux3LogHandler);
-        DebugLog.Route(LogChannel.Database, LogSink.Aux3LogFile);
+        DebugLog.Route(LogChannel.Opcodes, LogSink.Aux3LogFile);
 
         GlassDebugLogHandler aux4Handler = new GlassDebugLogHandler("inference.log");
         DebugLog.AddHandler(LogSink.Aux4LogFile, aux4Handler);

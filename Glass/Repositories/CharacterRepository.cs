@@ -259,6 +259,58 @@ public class CharacterRepository
     }
 
     //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+    // LoadByCharacterId
+    //
+    // Returns the character with the given server assigned character id, loading him from the database into the cache
+    // when he is not already cached.  No server is needed, since character ids are taken to be unique across servers.
+    // No row is created; when the database has no character with that id, nothing is loaded.
+    //
+    // characterId:  The server assigned persistent character id.
+    //
+    // Returns the cached character, or null when the id is None or the database has no character with that id.
+    //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+    public Character? LoadByCharacterId(CharacterId characterId)
+    {
+        if (characterId.Exists == false)
+        {
+            DebugLog.Write(LogChannel.Database, "CharacterRepository.LoadByCharacterId: characterId is None, nothing "
+                + "loaded.", LogLevel.Warn);
+            return null;
+        }
+
+        if (_charactersByCharacterId.TryGetValue(characterId, out Character? cached))
+        {
+            DebugLog.Write(LogChannel.Database, "CharacterRepository.LoadByCharacterId: characterId=" + characterId
+                + " already cached as '" + cached.Name + "', databaseId=" + cached.DatabaseId + ".", defaultLoglevel);
+            return cached;
+        }
+
+        object? result;
+        {
+            using SqliteConnection conn = Database.Instance.Connect();
+            conn.Open();
+
+            using SqliteCommand cmd = conn.CreateCommand();
+            cmd.CommandText = "SELECT id FROM Characters WHERE character_id = @characterId";
+            cmd.Parameters.AddWithValue("@characterId", characterId.Value);
+            result = cmd.ExecuteScalar();
+        }
+
+        if (result == null)
+        {
+            DebugLog.Write(LogChannel.Database, "CharacterRepository.LoadByCharacterId: no database row for characterId="
+                + characterId + ", nothing loaded.", defaultLoglevel);
+            return null;
+        }
+
+        DatabaseId databaseId = (DatabaseId)Convert.ToUInt32(result);
+        DebugLog.Write(LogChannel.Database, "CharacterRepository.LoadByCharacterId: characterId=" + characterId
+            + " is databaseId=" + databaseId + ", loading.", defaultLoglevel);
+
+        return LoadById(databaseId);
+    }
+
+    //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
     // ReadCharacterRow
     //
     // Builds a Character from the current row of the supplied SqliteDataReader. The reader is expected

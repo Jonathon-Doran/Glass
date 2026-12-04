@@ -21,6 +21,7 @@ public class HandlePlayerProfile : OpcodeHandler
 {
     private readonly CollectionHandle _collectionHandle;
     private readonly GateDefinitionHandle _top_level_gate;
+    private const LogLevel defaultLoglevel = LogLevel.Info;
 
     private readonly SlotId _name_Slot;
     private readonly SlotId _characterId_Slot;
@@ -172,23 +173,43 @@ public class HandlePlayerProfile : OpcodeHandler
             uint bagCount = _extractor.BagCount(rootGate);
             string name = _extractor.GetStringAt(_name_Slot);
 
-            ProfileRepository? profile = GlassContext.ProfileManager.ActiveProfile;
-            if (profile == null)
-            {
-                DebugLog.Write(LogChannel.Opcodes, "HandlePlayerProfile.HandleZoneToClient: message "
-                    + metadata.MessageId + " names '" + name + "' but there is no active profile, so the server"
-                    + " is not known; fields not stored.", LogLevel.Error);
-                return;
-            }
-
-            string server = profile.GetServer();
-            Character? character = CharacterRepository.Instance.LoadCharacter(server, name);
+            CharacterId characterId = (CharacterId)_extractor.GetUIntAt(_characterId_Slot);
+            Character? character = CharacterRepository.Instance.LoadByCharacterId(characterId);
             if (character == null)
             {
+                ProfileRepository? profile = GlassContext.ProfileManager.ActiveProfile;
+                if (profile == null)
+                {
+                    DebugLog.Write(LogChannel.Opcodes, "HandlePlayerProfile.HandleZoneToClient: message "
+                        + metadata.MessageId + " names '" + name + "' characterId=" + characterId
+                        + ", which no database row holds, and there is no active profile to give the server;"
+                        + " fields not stored.", LogLevel.Error);
+                    return;
+                }
+
+                string server = profile.GetServer();
+                character = CharacterRepository.Instance.LoadCharacter(server, name);
+                if (character == null)
+                {
+                    DebugLog.Write(LogChannel.Opcodes, "HandlePlayerProfile.HandleZoneToClient: message "
+                        + metadata.MessageId + " names '" + name + "' characterId=" + characterId
+                        + ", who has no database row by character id or by name on '" + server
+                        + "'; fields not stored.", LogLevel.Error);
+                    return;
+                }
+
+                if (character.CharacterId.Exists && character.CharacterId != characterId)
+                {
+                    DebugLog.Write(LogChannel.Opcodes, "HandlePlayerProfile.HandleZoneToClient: message "
+                        + metadata.MessageId + " names '" + name + "' characterId=" + characterId + ", but '"
+                        + name + "' on '" + server + "' holds characterId=" + character.CharacterId
+                        + "; a different character, fields not stored.", LogLevel.Error);
+                    return;
+                }
+
                 DebugLog.Write(LogChannel.Opcodes, "HandlePlayerProfile.HandleZoneToClient: message "
-                    + metadata.MessageId + " names '" + name + "', who has no database row on '" + server
-                    + "'; fields not stored.", LogLevel.Error);
-                return;
+                    + metadata.MessageId + " found '" + name + "' on '" + server + "' by name; characterId="
+                    + characterId + " is not yet stored for him.", LogLevel.Trace);
             }
 
             for (uint bagIndex = 0; bagIndex < bagCount; bagIndex++)
@@ -220,7 +241,7 @@ public class HandlePlayerProfile : OpcodeHandler
                 if (zoneSessions == 1)
                 {
                     DebugLog.Write(LogChannel.Sessions, "HandlePlayerProfile: first session in zoneId=" + zoneId +
-                        ", clearing cached mobs.", LogLevel.Trace);
+                        ", clearing cached mobs.", defaultLoglevel);
 
                     List<EntityId> mobIds = ZoneRepository.Instance.GetZoneEntityIds(zoneId, EntityType.Mob);
                     List<EntityId> entityIds = ZoneRepository.Instance.GetZoneEntityIds(zoneId);
@@ -242,10 +263,10 @@ public class HandlePlayerProfile : OpcodeHandler
                     uint cleared = ZoneRepository.Instance.ClearZonePlacements(zoneId);
                     DebugLog.Write(LogChannel.Sessions, "HandlePlayerProfile.HandleZoneToClient: zoneId=" + zoneId
                         + " removed " + removed + " of " + entityIds.Count + " entities, cleared " + cleared
-                        + " placements.", LogLevel.Trace);
+                        + " placements.", defaultLoglevel);
 
                     DebugLog.Write(LogChannel.Sessions, "HandlePlayerProfile: zoneId=" + zoneId + " removed "
-                        + mobIds.Count + " mobs, cleared " + cleared + " placements.", LogLevel.Trace);
+                        + mobIds.Count + " mobs, cleared " + cleared + " placements.", defaultLoglevel);
                 }
 
                 ReadOnlySpan<uint> spellbook = _extractor.GetUIntSpanAt(_spellbook_Slot);
@@ -356,7 +377,7 @@ public class HandlePlayerProfile : OpcodeHandler
         _extractor.EnterGate(rootGate, bagIndex);
 
         DebugLog.Write(LogChannel.Fields, "HandlePlayerProfile.CaptureActiveSpells: stored " + storedCount +
-            " active spells of " + positionCount + " positions for '" + character.Name + "'", LogLevel.Trace);
+            " active spells of " + positionCount + " positions for '" + character.Name + "'", defaultLoglevel);
     }
 
     ///////////////////////////////////////////////////////////////////////////////////////////////
