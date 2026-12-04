@@ -21,7 +21,7 @@ public class HandlePlayerProfile : OpcodeHandler
 {
     private readonly CollectionHandle _collectionHandle;
     private readonly GateDefinitionHandle _top_level_gate;
-    private const LogLevel defaultLoglevel = LogLevel.Info;
+    private const LogLevel defaultLoglevel = LogLevel.Trace;
 
     private readonly SlotId _name_Slot;
     private readonly SlotId _characterId_Slot;

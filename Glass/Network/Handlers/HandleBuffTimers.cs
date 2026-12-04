@@ -182,15 +182,8 @@ public class HandleBuffTimers : OpcodeHandler
 
                 spell.RemainingTicks = ticksRemaining;
                 applied++;
-                DebugLog.Write(LogChannel.Opcodes, "HandleBuffTimers: spell " + rawSpellId +
-                    " at position " + position + " for '" + character.Name + "' now " + ticksRemaining +
-                    " ticks", LogLevel.Info);
             }
 
-            DebugLog.Write(LogChannel.Opcodes, "HandleBuffTimers: kind " + kind + " for '" +
-                character.Name + "' (spawn 0x" + playerId.ToString("X4") + ", gap 0x" +
-                interTickGap.ToString("X") + "): applied " + applied + " of " + bagCount + " entries",
-                LogLevel.Info);
         }
         finally
         {
