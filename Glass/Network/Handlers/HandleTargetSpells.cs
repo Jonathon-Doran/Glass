@@ -193,7 +193,7 @@ public class HandleTargetSpells: OpcodeHandler
                     spellID + ", 0x" + spellID.Value.ToString("X8") + ")", entryNode);
 
                 FieldNodes.AddUIntNode(_extractor, _ticksRemainingSlot, "Ticks Remaining", entryNode, "D");
-                FieldNodes.AddStringNode(_extractor, _casterNameSlot, "Caster", entryNode);
+                FieldNodes.AddStringNode(_extractor, _casterNameSlot, data, "Caster", entryNode);
             }
         }
         finally

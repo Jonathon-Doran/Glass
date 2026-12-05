@@ -282,20 +282,25 @@ public static class FieldNodes
     // AddStringNode
     //
     // Builds a display node for a string field and adds it beneath the supplied parent.  The
-    // field's value is read from the extractor's active bag, rendered in double quotes, and
-    // the slot's byte range is attached to the new node.
+    // field's value is read from the extractor's active bag, and the slot's byte range is
+    // attached to the new node.  An empty string is shown as "None".
     //
     // extractor:  The extractor whose active bag holds the field.
     // slotId:     The slot to extract.
+    // payload:    The payload the active bag was extracted from.
     // label:      The label to use in the new display node.
     // parent:     The display node's parent.
+    //
+    // Returns:    The text shown for the field.
     ///////////////////////////////////////////////////////////////////////////////////////////
-    public static string AddStringNode(FieldExtractor extractor, SlotId slotId, string label,
-        FieldDisplayNode parent)
+    public static string AddStringNode(FieldExtractor extractor, SlotId slotId,
+        ReadOnlySpan<byte> payload, string label, FieldDisplayNode parent)
     {
-        string value = extractor.GetStringAt(slotId);
+        string value = extractor.GetStringAt(slotId, payload);
         if (value.Length == 0)
         {
+            DebugLog.Write(LogChannel.Fields, "FieldNodes.AddStringNode: '" + label
+                + "' is empty, shown as None", LogLevel.Trace);
             value = "None";
         }
         FieldDisplayNode newNode = new FieldDisplayNode(label + ": " + value);

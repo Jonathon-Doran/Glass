@@ -531,7 +531,7 @@ public class HandleInventory : OpcodeHandler
                 return;
             }
 
-            CaptureInventory(metadata);
+            CaptureInventory(metadata, data);
         }
         finally
         {
@@ -549,8 +549,9 @@ public class HandleInventory : OpcodeHandler
     // extraction active and the root gate's bag current.
     //
     // metadata:  Packet metadata, used to resolve the owning character.
+    // data:      The application payload.
     ///////////////////////////////////////////////////////////////////////////////////////////////
-    private void CaptureInventory(PacketMetadata metadata)
+    private void CaptureInventory(PacketMetadata metadata, ReadOnlySpan<byte> data)
     {
         if (metadata.Character == null)
         {
@@ -577,7 +578,7 @@ public class HandleInventory : OpcodeHandler
 
         for (uint itemIndex = 0; itemIndex < itemCount; itemIndex++)
         {
-            storedCount += CaptureItem(itemListGate, itemIndex, metadata.Character, null);
+            storedCount += CaptureItem(itemListGate, itemIndex, metadata.Character, null, data);
         }
 
         ItemInstanceGateway.Instance.StoreSnapshot(metadata.Character);
@@ -604,10 +605,11 @@ public class HandleInventory : OpcodeHandler
     // itemIndex:  The instance index of this item within itemGate.
     // character:  The character receiving the item.
     // parent:     The instance holding this item, or null for a top-level item.
+    // data:       The application payload.
     //
     // Returns:  The number of items stored: this item plus all stored descendants.
     ///////////////////////////////////////////////////////////////////////////////////////////////
-    private uint CaptureItem(GateHandle itemGate, uint itemIndex, Character character, ItemInstance? parent)
+    private uint CaptureItem(GateHandle itemGate, uint itemIndex, Character character, ItemInstance? parent, ReadOnlySpan<byte> data)
     {
         _extractor.EnterGate(itemGate, itemIndex);
 
@@ -626,8 +628,8 @@ public class HandleInventory : OpcodeHandler
 
         if (ItemRepository.Instance.Contains(instance.Id) == false)
         {
-            ItemRecord record = BuildItemRecord();
-            BuildItemEffects(itemGate, itemIndex, record);
+            ItemRecord record = BuildItemRecord(data);
+            BuildItemEffects(itemGate, itemIndex, record, data);
             BuildItemAugmentationSlots(itemGate, itemIndex, record);
             ItemRepository.Instance.Add(record);
         }
@@ -643,7 +645,7 @@ public class HandleInventory : OpcodeHandler
                 " rejected for '" + character.Name + "'; its children are not stored", LogLevel.Warn);
             return 0;
         }
-        string itemName = _extractor.GetStringAt(_Item_Name_Slot);
+        string itemName = _extractor.GetStringAt(_Item_Name_Slot, data);
         DebugLog.Write(LogChannel.Inventory, "CaptureItem: stored item " + itemName + " (" + instance.Id + ")" + " at " + instance.Location +
             " for '" + character.Name + "', stack " + instance.StackSize + ", charges " +
             instance.RemainingCharges, LogLevel.Trace);
@@ -693,7 +695,7 @@ public class HandleInventory : OpcodeHandler
                 continue;
             }
 
-            storedCount += CaptureItem(singleItemGate, 0u, character, instance);
+            storedCount += CaptureItem(singleItemGate, 0u, character, instance, data);
         }
 
         return storedCount;
@@ -706,13 +708,15 @@ public class HandleInventory : OpcodeHandler
     // definition field in wire order into a new record.  The effects list and the
     // are left at their defaults.
     //
+    // data:     The application payload.
+    //
     // Returns:  The filled record.
     ///////////////////////////////////////////////////////////////////////////////////////////////
-    private ItemRecord BuildItemRecord()
+    private ItemRecord BuildItemRecord(ReadOnlySpan<byte> data)
     {
         ItemRecord record = new ItemRecord();
 
-        record.IdString = _extractor.GetStringAt(_Item_String_Slot);                            // 1
+        record.IdString = _extractor.GetStringAt(_Item_String_Slot, data);                            // 1
         record.Unknown_7 = _extractor.GetUInt64At(_Field_7_Slot);                               // 7
         record.Unknown_8 = _extractor.GetUIntAt(_Field_8_Slot);                                 // 8
         record.Unknown_9 = _extractor.GetUIntAt(_Field_9_Slot);                                 // 9
@@ -732,8 +736,8 @@ public class HandleInventory : OpcodeHandler
         record.Unknown_27 = _extractor.GetUIntAt(_Field_26_Slot);                               // 27
         record.Unknown_28 = _extractor.GetUIntAt(_Field_27_Slot);                               // 28
         record.ItemType2 = (byte)_extractor.GetUIntAt(_Item_Type2_Slot);                        // 29
-        record.Name = _extractor.GetStringAt(_Item_Name_Slot);                                  // 30
-        record.Lore = _extractor.GetStringAt(_Item_Lore_Slot);                                  // 31
+        record.Name = _extractor.GetStringAt(_Item_Name_Slot, data);                                  // 30
+        record.Lore = _extractor.GetStringAt(_Item_Lore_Slot, data);                                  // 31
         record.IT_File = _extractor.GetUIntAt(_ITFile_Slot);                                    // 32
         record.Unknown_33 = _extractor.GetUIntAt(_DF_4_Slot);                                   // 33
         record.Id = (ItemId)_extractor.GetUIntAt(_Item_ID_Slot);                                // 34
@@ -802,7 +806,7 @@ public class HandleInventory : OpcodeHandler
         record.Unknown_99 = _extractor.GetUIntAt(_Field_52C_Slot);                              // 99
         record.Unknown_100 = _extractor.GetUIntAt(_Field_530_Slot);                             // 100
         record.CharmFileID = _extractor.GetUIntAt(_CharmFileID_Slot);                           // 101
-        record.CharmFileName = _extractor.GetStringAt(_CharmFileName_Slot);                     // 102
+        record.CharmFileName = _extractor.GetStringAt(_CharmFileName_Slot, data);                     // 102
         record.AugValue = _extractor.GetUIntAt(_AugValue_Slot);                                 // 103
         record.Unknown_104 = _extractor.GetUIntAt(_Field_1DC_Slot);                             // 104
         record.AugRestriction = _extractor.GetUIntAt(_AugRestriction_Slot);                     // 105
@@ -817,7 +821,7 @@ public class HandleInventory : OpcodeHandler
         record.Bag_Weight_Reduction = (byte)_extractor.GetUIntAt(_Weight_Reduction_Slot);       // 115
         record.Unknown_116 = (byte)_extractor.GetUIntAt(_Field_540_Slot);                       // 116
         record.Unknown_117 = (byte)_extractor.GetUIntAt(_Field_541_Slot);                       // 117
-        record.Unknown_118 = _extractor.GetStringAt(_String_542_Slot);                          // 118
+        record.Unknown_118 = _extractor.GetStringAt(_String_542_Slot, data);                          // 118
         record.LoreGroup = _extractor.GetUIntAt(_Lore_Group_Slot);                              // 119
         record.Unknown_120 = (byte)_extractor.GetUIntAt(_Field_F4_Slot);                        // 120
         record.Tribute = _extractor.GetUIntAt(_Tribute_Slot);                                   // 121
@@ -861,7 +865,7 @@ public class HandleInventory : OpcodeHandler
         record.Unknown_160 = _extractor.GetFloatAt(_Field_5CC_Slot);                            // 160
         record.Unknown_161 = _extractor.GetUIntAt(_Field_5D0_Slot);                             // 161
         record.Unknown_162 = _extractor.GetUIntAt(_Field_5D4_Slot);                             // 162
-        record.Unknown_163 = _extractor.GetStringAt(_String_5D8_Slot);                          // 163
+        record.Unknown_163 = _extractor.GetStringAt(_String_5D8_Slot, data);                          // 163
         record.Unknown_164 = (byte)_extractor.GetUIntAt(_Field_614_Slot);                       // 164
         record.Unknown_165 = _extractor.GetUIntAt(_Field_5F8_Slot);                             // 165
         record.Unknown_166 = (byte)_extractor.GetUIntAt(_Field_5FC_Slot);                       // 166
@@ -888,7 +892,7 @@ public class HandleInventory : OpcodeHandler
         record.Unknown_188 = _extractor.GetUIntAt(_Field_F0_Slot);                              // 188
         record.Unknown_189 = (byte)_extractor.GetUIntAt(_Field_F5_Slot);                        // 189
         record.Unknown_190 = _extractor.GetUIntAt(_Field_618_Slot);                             // 190
-        record.Unknown_191 = _extractor.GetStringAt(_String_61C_Slot);                          // 191
+        record.Unknown_191 = _extractor.GetStringAt(_String_61C_Slot, data);                          // 191
         record.Unknown_196 = (byte)_extractor.GetUIntAt(_Field_2C_Slot);                        // 196
         record.Unknown_198 = _extractor.GetUInt64At(_Field_30_Slot);                            // 198
         record.Unknown_199 = _extractor.GetUIntAt(_Field_48_Slot);                              // 199
@@ -912,8 +916,9 @@ public class HandleInventory : OpcodeHandler
     // itemGate:   The gate whose instance holds the current item.
     // itemIndex:  The instance index of the current item within itemGate.
     // record:     The record receiving the effects.
+    // data:       The application payload.
     ///////////////////////////////////////////////////////////////////////////////////////////////
-    private void BuildItemEffects(GateHandle itemGate, uint itemIndex, ItemRecord record)
+    private void BuildItemEffects(GateHandle itemGate, uint itemIndex, ItemRecord record, ReadOnlySpan<byte> data)
     {
         const uint EmptySpellId = 0xFFFFFFFF;
 
@@ -981,7 +986,7 @@ public class HandleInventory : OpcodeHandler
             effect.RecastTimeSeconds = _extractor.GetUIntAt(_Effect_Recasttime_Slot);
             effect.RecastType = _extractor.GetUIntAt(_Effect_Recasttype_Slot);
             effect.RecastDelaySeconds = _extractor.GetUIntAt(_Effect_Recastdelay_Slot);
-            effect.Name = _extractor.GetStringAt(_Effect_Name_Slot);
+            effect.Name = _extractor.GetStringAt(_Effect_Name_Slot, data);
 
             record.Effects.Add(effect);
 
@@ -1107,7 +1112,7 @@ public class HandleInventory : OpcodeHandler
                 DebugLog.Write(LogChannel.Opcodes, "Describe: Item List gate has " + itemCount + " items", LogLevel.Info);
                 for (uint i = 0; i < itemCount; i++)
                 {
-                    FieldDisplayNode itemNode = DescribeItem(itemListGate, i, "Item " + (i + 1) + ": ");
+                    FieldDisplayNode itemNode = DescribeItem(itemListGate, i, "Item " + (i + 1) + ": ", data);
                     root.AddChild(itemNode);
                 }
             }
@@ -1136,13 +1141,14 @@ public class HandleInventory : OpcodeHandler
     // itemGate:   The gate whose instance holds this item.
     // itemIndex:  The instance index of this item within itemGate.
     // title:      The node title the caller has composed for this item.
+    // data:       The application payload.
     //
     // Returns:  The item's display node, with any child items nested underneath.
     ///////////////////////////////////////////////////////////////////////////////////////////
-    private FieldDisplayNode DescribeItem(GateHandle itemGate, uint itemIndex, string title)
+    private FieldDisplayNode DescribeItem(GateHandle itemGate, uint itemIndex, string title, ReadOnlySpan<byte> data)
     {
         _extractor.EnterGate(itemGate, itemIndex);
-        FieldDisplayNode itemNode = BuildItemNode(title, itemGate, itemIndex);
+        FieldDisplayNode itemNode = BuildItemNode(title, itemGate, itemIndex, data);
 
         SlotId childItemsSlot = GlassContext.PatchRegistry.IndexOfField(_extractor.CollectionOf(), "ChildItems");
         if (_extractor.IsPresent(childItemsSlot) == false)
@@ -1181,7 +1187,7 @@ public class HandleInventory : OpcodeHandler
             GateHandle singleItemGate = _extractor.GetGateAt(childItemSlot);
             if (singleItemGate.Exists == true)
             {
-                FieldDisplayNode childNode = DescribeItem(singleItemGate, 0u, "Slot " + childIndex + ": ");
+                FieldDisplayNode childNode = DescribeItem(singleItemGate, 0u, "Slot " + childIndex + ": ", data);
                 itemNode.AddChild(childNode);
             }
         }
@@ -1197,21 +1203,22 @@ public class HandleInventory : OpcodeHandler
     // method appends the item's Name to it.
     //
     // titlePrefix:  The title prefix the caller has composed (e.g. "Item 3: " or "Slot 5: ").
+    // data:         The application payload.
     //
     // Returns:  The item's display node, with its Lore child attached.
     ///////////////////////////////////////////////////////////////////////////////////////////
-    private FieldDisplayNode BuildItemNode(string titlePrefix, GateHandle itemGate, uint itemIndex)
+    private FieldDisplayNode BuildItemNode(string titlePrefix, GateHandle itemGate, uint itemIndex, ReadOnlySpan<byte> data)
     {
-        string itemName = _extractor.GetStringAt(_Item_Name_Slot);
+        string itemName = _extractor.GetStringAt(_Item_Name_Slot, data);
         DebugLog.Write(LogChannel.Opcodes, "BuildItemNode: building node '" + titlePrefix +
                     itemName + "'", LogLevel.Trace);
 
         FieldDisplayNode itemNode = new FieldDisplayNode(titlePrefix + itemName);
         itemNode.AddByteRange(_extractor.GetByteRangeFor(_Item_Name_Slot));
 
-        FieldNodes.AddStringNode(_extractor, _Item_Name_Slot, "Name", itemNode);
-        FieldNodes.AddStringNode(_extractor, _Item_Lore_Slot, "Lore", itemNode);
-        FieldNodes.AddStringNode(_extractor, _Item_String_Slot, "ID String", itemNode);
+        FieldNodes.AddStringNode(_extractor, _Item_Name_Slot, data, "Name", itemNode);
+        FieldNodes.AddStringNode(_extractor, _Item_Lore_Slot, data, "Lore", itemNode);
+        FieldNodes.AddStringNode(_extractor, _Item_String_Slot, data, "ID String", itemNode);
         FieldNodes.AddUIntNode(_extractor, _Item_ID_Slot, "ID", itemNode, "D");
         FieldNodes.AddUIntNode(_extractor, _Item_Type1_Slot, "Item_Type", itemNode, "D");
         FieldNodes.AddUIntNode(_extractor, _Item_Type2_Slot, "Item Type2", itemNode);
@@ -1308,7 +1315,7 @@ public class HandleInventory : OpcodeHandler
         FieldNodes.AddUIntNode(_extractor, _Plus_Attack_Slot, "Plus Attack", statModSubtree, "D");
 
         AddAugmentFields(itemGate, itemIndex, itemNode);
-        AddItemEffects(itemGate, itemIndex, itemNode);
+        AddItemEffects(itemGate, itemIndex, itemNode, data);
         AddEvolvingItem(itemGate, itemIndex, itemNode);
 
         FieldNodes.AddIntNode(_extractor, _HP_Regen_Slot, "HP Regen", itemNode, "D");
@@ -1416,7 +1423,7 @@ public class HandleInventory : OpcodeHandler
         FieldNodes.AddUIntNode(_extractor, _Field_1F4_Slot, "Field 1F4", itemNode, "?");
         FieldNodes.AddUIntNode(_extractor, _Field_1F8_Slot, "Field 1F8", itemNode, "?");
         FieldNodes.AddUIntNode(_extractor, _CharmFileID_Slot, "CharmFile ID", itemNode, "D");
-        FieldNodes.AddStringNode(_extractor, _CharmFileName_Slot, "Charmfile Name", itemNode);
+        FieldNodes.AddStringNode(_extractor, _CharmFileName_Slot, data, "Charmfile Name", itemNode);
 
         // blob 4DC
 
@@ -1425,7 +1432,7 @@ public class HandleInventory : OpcodeHandler
         FieldNodes.AddUIntNode(_extractor, _Field_530_Slot, "Field 530", itemNode, "?");
         FieldNodes.AddUIntNode(_extractor, _Field_540_Slot, "Field 540", itemNode, "?");
         FieldNodes.AddUIntNode(_extractor, _Field_541_Slot, "Field 541", itemNode, "?");
-        FieldNodes.AddStringNode(_extractor, _String_542_Slot, "String 542", itemNode);
+        FieldNodes.AddStringNode(_extractor, _String_542_Slot, data, "String 542", itemNode);
 
         FieldNodes.AddUIntNode(_extractor, _Tribute_Slot, "Tribute", itemNode, "?");
         FieldNodes.AddUIntNode(_extractor, _Field_564_Slot, "Field 564", itemNode, "?");
@@ -1453,7 +1460,7 @@ public class HandleInventory : OpcodeHandler
         FieldNodes.AddFloatNode(_extractor, _Field_5CC_Slot, "Field 5CC", itemNode);
         FieldNodes.AddUIntNode(_extractor, _Field_5D0_Slot, "Field 5D0", itemNode, "?");
         FieldNodes.AddUIntNode(_extractor, _Field_5D4_Slot, "Field 5D4", itemNode, "?");
-        FieldNodes.AddStringNode(_extractor, _String_5D8_Slot, "String 5D8", itemNode);
+        FieldNodes.AddStringNode(_extractor, _String_5D8_Slot, data, "String 5D8", itemNode);
         FieldNodes.AddUIntNode(_extractor, _Field_5F8_Slot, "Field 5F8", itemNode, "?");
         FieldNodes.AddUIntNode(_extractor, _Field_5FC_Slot, "Field 5FC", itemNode, "?");
         FieldNodes.AddUIntNode(_extractor, _Field_5FD_Slot, "Field 5FD", itemNode, "?");
@@ -1464,7 +1471,7 @@ public class HandleInventory : OpcodeHandler
         FieldNodes.AddUIntNode(_extractor, _Field_610_Slot, "Field 610", itemNode, "?");
         FieldNodes.AddUIntNode(_extractor, _Field_614_Slot, "Field 614", itemNode, "?");
         FieldNodes.AddUIntNode(_extractor, _Field_618_Slot, "Field 618", itemNode, "?");
-        FieldNodes.AddStringNode(_extractor, _String_61C_Slot, "String 61C", itemNode);
+        FieldNodes.AddStringNode(_extractor, _String_61C_Slot, data, "String 61C", itemNode);
         FieldNodes.AddUIntNode(_extractor, _Field_65C_Slot, "Field 65C", itemNode, "?");
         FieldNodes.AddUIntNode(_extractor, _Child_Count_Slot, "Child Count", itemNode, "?");
 
@@ -1599,7 +1606,7 @@ public class HandleInventory : OpcodeHandler
         DebugLog.Write(LogChannel.Opcodes, "AddAugmentFields: restoring item bag", LogLevel.Trace);
         _extractor.EnterGate(itemGate, itemIndex);
     }
-    
+
     ///////////////////////////////////////////////////////////////////////////////////////////
     // AddItemEffects
     //
@@ -1613,8 +1620,9 @@ public class HandleInventory : OpcodeHandler
     // itemGate:   The gate whose instance holds the current item.
     // itemIndex:  The instance index of the current item within itemGate.
     // parent:     The display node the Effect nodes are added beneath.
+    // data:       The application payload.
     ///////////////////////////////////////////////////////////////////////////////////////////
-    private void AddItemEffects(GateHandle itemGate, uint itemIndex, FieldDisplayNode parent)
+    private void AddItemEffects(GateHandle itemGate, uint itemIndex, FieldDisplayNode parent, ReadOnlySpan<byte> data)
     {
         int effects_seen = 0;
 
@@ -1660,7 +1668,7 @@ public class HandleInventory : OpcodeHandler
             FieldNodes.AddUIntNode(_extractor, _Effect_Recasttime_Slot, "Recast time (s)", bagNode, "D");
             FieldNodes.AddUIntNode(_extractor, _Effect_Recasttype_Slot, "Timer", bagNode, "D");
             FieldNodes.AddUIntNode(_extractor, _Effect_Recastdelay_Slot, "Recast delay (s)", bagNode, "D");
-            FieldNodes.AddStringNode(_extractor, _Effect_Name_Slot, "Name", bagNode);
+            FieldNodes.AddStringNode(_extractor, _Effect_Name_Slot, data, "Name", bagNode);
             FieldNodes.AddUIntNode(_extractor, _Effect_Unknown7_Slot, "Unknown7", bagNode, "?");
         }
         _extractor.EnterGate(itemGate, itemIndex);

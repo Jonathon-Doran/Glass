@@ -106,7 +106,7 @@ public class HandleGroupJoin : OpcodeHandler
             }
 
             GroupId groupId = (GroupId)_extractor.GetUIntAt(_groupId_Slot);
-            string characterName = _extractor.GetStringAt(_characterName_Slot);
+            string characterName = _extractor.GetStringAt(_characterName_Slot, data);
             uint characterLevel = _extractor.GetUIntAt(_characterLevel_Slot);
             CharacterId characterId = (CharacterId)_extractor.GetUIntAt(_characterId_Slot);
             uint secondCID = _extractor.GetUIntAt(_secondCID_Slot);
@@ -205,7 +205,7 @@ public class HandleGroupJoin : OpcodeHandler
             }
 
             groupId = FieldNodes.AddUIntNode(_extractor, _groupId_Slot, "Group ID", root, "X4");
-            characterName = FieldNodes.AddStringNode(_extractor, _characterName_Slot, "Name", root);
+            characterName = FieldNodes.AddStringNode(_extractor, _characterName_Slot, data, "Name", root);
             FieldNodes.AddUIntNode(_extractor, _characterLevel_Slot, "Level", root, "D");
             FieldNodes.AddUIntNode(_extractor, _characterId_Slot, "Character ID", root, "X4");
             FieldNodes.AddUIntNode(_extractor, _secondCID_Slot, "Second CID", root, "X4");

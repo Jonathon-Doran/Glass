@@ -94,7 +94,7 @@ public class HandleTracking_C2Z : OpcodeHandler
                 _extractor.EnterGate(rootGate, bagIndex);
                 uint spawnId = _extractor.GetUIntAt(_spawnIdSlot);
                 uint level = _extractor.GetUIntAt(_levelSlot);
-                string name = _extractor.GetStringAt(_nameSlot);
+                string name = _extractor.GetStringAt(_nameSlot, data);
             }
         }
         finally

@@ -171,7 +171,7 @@ public class HandlePlayerProfile : OpcodeHandler
         {
             GateHandle rootGate = _extractor.Extract(_top_level_gate, data);
             uint bagCount = _extractor.BagCount(rootGate);
-            string name = _extractor.GetStringAt(_name_Slot);
+            string name = _extractor.GetStringAt(_name_Slot, data);
 
             CharacterId characterId = (CharacterId)_extractor.GetUIntAt(_characterId_Slot);
             Character? character = CharacterRepository.Instance.LoadByCharacterId(characterId);
@@ -405,7 +405,7 @@ public class HandlePlayerProfile : OpcodeHandler
                 return root;
             }
 
-            name = _extractor.GetStringAt(_name_Slot);
+            name = _extractor.GetStringAt(_name_Slot, data);
             EQClass playerClass = (EQClass) _extractor.GetUIntAt(_playerClass_Slot);
             ZoneId zoneId = (ZoneId) _extractor.GetUIntAt(_zoneId_Slot);
             String zoneName = ZoneRepository.Instance.GetZoneName(zoneId);
@@ -415,7 +415,7 @@ public class HandlePlayerProfile : OpcodeHandler
             {
                 instanceDesc = ", Instance: " + instanceId.ToString("X4");
             }
-            FieldNodes.AddStringNode(_extractor, _name_Slot, "Name", root);
+            FieldNodes.AddStringNode(_extractor, _name_Slot, data, "Name", root);
             FieldNodes.AddUIntNode(_extractor, _characterId_Slot, "Character ID", root);
             FieldNodes.AddUIntNode(_extractor, _level_Slot, "Level", root, "D");
 

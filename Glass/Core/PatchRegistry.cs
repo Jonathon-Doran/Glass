@@ -491,16 +491,18 @@ public class PatchRegistry
     ///////////////////////////////////////////////////////////////////////////////////////////
     // GetArenaCapacity
     //
-    // Returns the recommended arena capacity in bytes for a bag for the given collection.
-    // Looks up the patch in the loaded set and delegates to the PatchData.
+    // Returns the arena bytes a bag for the given collection needs that do not depend on the
+    // payload: field names with terminators, 64-bit values, and declared-size fields.
+    // Delegates to the PatchData that owns the collection.
     //
-    // Throws InvalidOperationException if the patch level is not loaded.
+    // Throws InvalidOperationException if the collection handle is invalid.
     //
     // Parameters:
+    //   patchLevel        - The patch level.  Not used.
     //   collectionHandle  - The collection to query.
     //
     // Returns:
-    //   The collection's recommended arena capacity.
+    //   The collection's payload-independent arena bytes.
     ///////////////////////////////////////////////////////////////////////////////////////////
     public uint GetArenaCapacity(PatchLevel patchLevel, CollectionHandle collectionHandle)
     {

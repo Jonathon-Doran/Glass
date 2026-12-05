@@ -84,8 +84,8 @@ public class HandleNewZone :OpcodeHandler
         try
         {
             GateHandle rootGate = _extractor.Extract(_top_level_gate, data);
-            shortName = _extractor.GetStringAt(_shortNameSlot);
-            longName = _extractor.GetStringAt(_longNameSlot);
+            shortName = _extractor.GetStringAt(_shortNameSlot, data);
+            longName = _extractor.GetStringAt(_longNameSlot, data);
             zoneId = _extractor.GetUIntAt(_zoneIdSlot);
         }
         finally
@@ -121,13 +121,13 @@ public class HandleNewZone :OpcodeHandler
             }
 
             uint bagCount = _extractor.BagCount(rootGate);
-            string shortName = _extractor.GetStringAt(_shortNameSlot);
+            string shortName = _extractor.GetStringAt(_shortNameSlot, data);
 
-            FieldNodes.AddStringNode(_extractor, _shortNameSlot, "Short Name", root);
-            FieldNodes.AddStringNode(_extractor, _longNameSlot, "Long Name", root);
+            FieldNodes.AddStringNode(_extractor, _shortNameSlot, data, "Short Name", root);
+            FieldNodes.AddStringNode(_extractor, _longNameSlot, data, "Long Name", root);
             FieldNodes.AddUIntNode(_extractor, _zoneIdSlot, "Zone ID", root);
 
-            root.Text = OpcodeName + " (" + shortName + ")";
+            root.Text = "NewZone (" + shortName + ")";
         }
         finally
         {

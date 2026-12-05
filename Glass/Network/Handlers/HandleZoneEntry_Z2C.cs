@@ -282,7 +282,7 @@ public class HandleZoneEntry_Z2C : OpcodeHandler
         {
             GateHandle rootGate = _extractor.Extract(_top_level_gate, data);
 
-            name = _extractor.GetStringAt(_name_Slot);
+            name = _extractor.GetStringAt(_name_Slot, data);
             spawnId = _extractor.GetUIntAt(_spawnId_Slot);
             level = _extractor.GetUIntAt(_level_Slot);
             characterId = _extractor.GetUInt64At(_characterId_Slot);
@@ -295,7 +295,7 @@ public class HandleZoneEntry_Z2C : OpcodeHandler
             unknown13D4 = _extractor.GetUIntAt(_unknown_13D4_Slot);
             unknown23A = _extractor.GetUIntAt(_unknown_23A_Slot);
             NumQuads = _extractor.GetUIntAt(_numQuads_Slot);
-            lastName = _extractor.GetStringAt(_lastname_Slot);
+            lastName = _extractor.GetStringAt(_lastname_Slot, data);
             uint petOwner = _extractor.GetUIntAt(_petOwner_Slot);
             uint mercenaryOwner = _extractor.GetUIntAt(_mercenaryOwner_Slot);
             uint bitmap = _extractor.GetUIntAt(_bitmap_Slot);
@@ -780,8 +780,8 @@ public class HandleZoneEntry_Z2C : OpcodeHandler
 
             spawnName = ZoneRepository.Instance.LookupSpawnName(zoneId, spawnId);
 
-            string name = FieldNodes.AddStringNode(_extractor, _name_Slot, "Name", root);
-            FieldNodes.AddStringNode(_extractor, _lastname_Slot, "Lastname", root);
+            string name = FieldNodes.AddStringNode(_extractor, _name_Slot, data, "Name", root);
+            FieldNodes.AddStringNode(_extractor, _lastname_Slot, data, "Lastname", root);
             FieldNodes.AddUIntNode(_extractor, _level_Slot, "Level", root, "D");
 
             FieldNodes.AddLabeledNode(_extractor, _class_Slot, "Class: " + classId.ToDisplayString() + " (0x" +
@@ -808,7 +808,7 @@ public class HandleZoneEntry_Z2C : OpcodeHandler
             FieldNodes.AddUIntNode(_extractor, _birthday_Slot, "Birthday", root);
             if (_extractor.IsPresent(_titlePrefix_Slot) == true)
             {
-                FieldNodes.AddStringNode(_extractor, _titlePrefix_Slot, "Title Prefix", root);
+                FieldNodes.AddStringNode(_extractor, _titlePrefix_Slot, data, "Title Prefix", root);
             }
             else
             {
@@ -816,7 +816,7 @@ public class HandleZoneEntry_Z2C : OpcodeHandler
             }
             if (_extractor.IsPresent(_titleSuffix_Slot) == true)
             {
-                FieldNodes.AddStringNode(_extractor, _titleSuffix_Slot, "Title Suffix", root);
+                FieldNodes.AddStringNode(_extractor, _titleSuffix_Slot, data, "Title Suffix", root);
             }
             else
             {
@@ -866,7 +866,7 @@ public class HandleZoneEntry_Z2C : OpcodeHandler
             FieldNodes.AddUIntNode(_extractor, _unknown_To730_Slot, "Unknown To730", root, "?");
             FieldNodes.AddUIntNode(_extractor, _unknown_To68_Slot, "Unknown To68", root, "?");
             FieldNodes.AddUIntNode(_extractor, _unknown_3b4_Slot, "Unknown 3b4", root, "?");
-            FieldNodes.AddStringNode(_extractor, _unknown_118_Slot, "Unknown 118", root);
+            FieldNodes.AddStringNode(_extractor, _unknown_118_Slot, data, "Unknown 118", root);
             FieldNodes.AddIntNode(_extractor, _unknown_C5_Slot, "Unknown C5", root, "?");
             FieldNodes.AddIntNode(_extractor, _unknown_90_Slot, "Unknown 90", root, "?");
             FieldNodes.AddUIntNode(_extractor, _unknown_264_Slot, "Unknown 264", root, "?");

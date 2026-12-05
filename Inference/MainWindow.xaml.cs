@@ -130,7 +130,7 @@ public partial class MainWindow : Window
 
         GlassContext.BufferPool = new BufferPool(
             new uint[] { 16, 64, 256, 512, 640, 768, 1024, 2048, 16384, 65536, 262144, 524288 },
-            new uint[] { 1000, 10000, 10000, 2000, 8000, 8000, 2000, 2000, 2000, 30, 30, 20 });
+            new uint[] { 1000, 10000, 10000, 8000, 8000, 8000, 2000, 2000, 2000, 30, 40, 20 });
 
         GcMonitor.Start(5);
     }

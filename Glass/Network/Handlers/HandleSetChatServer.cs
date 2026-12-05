@@ -93,7 +93,7 @@ public class HandleSetChatServer : OpcodeHandler
         try
         {
             GateHandle rootGate = _extractor.Extract(_top_level_gate, data);
-            payload = _extractor.GetStringAt(_payloadSlot);
+            payload = _extractor.GetStringAt(_payloadSlot, data);
         }
         finally
         {
@@ -144,7 +144,7 @@ public class HandleSetChatServer : OpcodeHandler
         try
         {
             GateHandle rootGate = _extractor.Extract(_top_level_gate, data);
-            string payload = _extractor.GetStringAt(_payloadSlot);
+            string payload = _extractor.GetStringAt(_payloadSlot, data);
             string[] csvFields = payload.Split(',');
 
             if (csvFields.Length < 4)

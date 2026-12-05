@@ -128,7 +128,7 @@ public class HandleTracking_Z2C : OpcodeHandler
                 _extractor.EnterGate(entriesGate, bagIndex);
                 uint spawnId = _extractor.GetUIntAt(_spawnIdSlot);
                 uint level = _extractor.GetUIntAt(_levelSlot);
-                string name = _extractor.GetStringAt(_nameSlot);
+                string name = _extractor.GetStringAt(_nameSlot, data);
             }
         }
         finally
@@ -194,7 +194,7 @@ public class HandleTracking_Z2C : OpcodeHandler
 
                 String spawnName = ZoneRepository.Instance.LookupSpawnName(zoneId, spawnId);
 
-                FieldNodes.AddStringNode(_extractor, _nameSlot, "Name", entryNode);
+                FieldNodes.AddStringNode(_extractor, _nameSlot, data, "Name", entryNode);
 
                 FieldNodes.AddLabeledNode(_extractor, _spawnIdSlot, "Spawn: " + spawnName + " (" +
                      spawnId + ", 0x" + spawnId.Value.ToString("X4") + ")", root);

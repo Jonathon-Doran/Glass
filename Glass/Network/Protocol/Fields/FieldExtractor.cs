@@ -647,7 +647,7 @@ public class FieldExtractor
             if (_traceCollections.Contains((uint)collection))
             {
                 DebugLog.Write(LogChannel.Fields, "Inventory field '"
-                    + definition.Name + "' value='" + slot.AsString(bag)
+                    + definition.Name + "' value='" + slot.AsString(bag, payload)
                     + "' wireBitLength=" + slot.WireBitLength
                     + " wireByteLength=" + (slot.WireBitLength / 8u) + "\n\n", LogLevel.Trace);
             }
@@ -692,12 +692,12 @@ public class FieldExtractor
     // CreateBag
     //
     // Creates one bag for the given collection: computes the collection's slot and arena
-    // capacities from the registry, rents a lease large enough to hold both regions, takes a
-    // FieldBag from the free list or constructs one, initializes it over the lease, appends
-    // it to the bag store, and returns the handle that addresses it.  The returned handle's
-    // value is the bag's index in the store.
+    // capacities, rents a lease large enough to hold both regions, takes a FieldBag from the
+    // free list or constructs one, initializes it over the lease, appends it to the bag store,
+    // and returns the handle that addresses it.  The returned handle's value is the bag's
+    // index in the store.
     //
-    // collection:   The collection this bag decodes.
+    // collection:  The collection this bag decodes.
     //
     // Returns:  A BagHandle addressing the newly created bag.
     ///////////////////////////////////////////////////////////////////////////////////////////////
@@ -706,6 +706,15 @@ public class FieldExtractor
         PatchLevel patchLevel = GlassContext.CurrentPatchLevel;
         ushort slotCapacity = GlassContext.PatchRegistry.GetSlotCount(collection);
         uint arenaCapacity = GlassContext.PatchRegistry.GetArenaCapacity(patchLevel, collection);
+
+        uint addressableArenaBytes = (uint)ushort.MaxValue + 1u;
+        if (arenaCapacity > addressableArenaBytes)
+        {
+            DebugLog.Write(LogChannel.Fields, "FieldExtractor.CreateBag: collection ("
+                + CollectionNameOf(collection) + ") arenaCapacity " + arenaCapacity
+                + " exceeds addressable arena bytes " + addressableArenaBytes, LogLevel.Error);
+        }
+
         uint required = FieldBag.BytesNeeded(slotCapacity, arenaCapacity);
 
         BufferLease lease = GlassContext.BufferPool.Rent(required);
@@ -1287,7 +1296,7 @@ public class FieldExtractor
     //
     // payload:    The application payload being decoded.
     // bitOffset:  Bit offset into the payload where the string begins.
-    // bag:        The bag that owns the slot; receives the string bytes into its arena.
+    // bag:        The bag that owns the slot; supplies the field name for logging.
     // slot:       The slot to receive the decoded string.
     //
     // Returns:    Number of bytes consumed including the terminator, or 0 if no string
@@ -1315,7 +1324,7 @@ public class FieldExtractor
             return 0;
         }
         ReadOnlySpan<byte> stringBytes = tail.Slice(0, nullIndex);
-        slot.SetAsciiString(bag, stringBytes);
+        slot.SetStringType(bag, FieldType.NullTerminatedString);
         if (stringBytes.Length > 0)
         {
             int logLength = stringBytes.Length > 100 ? 100 : stringBytes.Length;
@@ -1334,13 +1343,11 @@ public class FieldExtractor
     // Reads a uint32 little-endian length prefix at the given byte offset (derived from
     // the bit offset), then reads that many bytes immediately following as an ASCII
     // string.  BitLength is not used by this encoding; the length prefix determines the
-    // string length.
+    // string length.  The string is stored at its full declared length.
     //
-    // On any failure the slot is left in its default Empty state.  Failures here are
-    // routine during Inference (every handler reads every packet, length prefixes
-    // interpreted at random offsets often produce nonsense values), so all paths are
-    // silent.  Handlers that care about a specific failure can detect it by checking
-    // the slot's type tag after extraction.
+    // On any failure the slot is left in its default Empty state and the failure is logged.
+    // Handlers that care about a specific failure can detect it by checking the slot's type
+    // tag after extraction.
     //
     // A length prefix of zero is a successful decode producing a zero-length string;
     // the slot's type becomes AsciiString and its payload length is zero.  This is
@@ -1352,12 +1359,13 @@ public class FieldExtractor
     //                for required fields, the running offset for optional fields.  Divided
     //                by 8 to produce the byte offset; non-byte-aligned length-prefixed
     //                strings are not supported and would mis-locate the prefix.
-    //   bag:       - The bag that owns the slot; receives the string bytes into its arena.
+    //   bag        - The bag that owns the slot; supplies the field name for logging.
     //   slot       - The slot to fill.  Already has its name set.  Stays Empty on failure.
     //
     // Returns:
-    //   The wire length of the extracted string (in bytes) including the prefix.
-    ///////////////////////////////////////////////////////////////////////////////////////////
+    //   The wire length of the extracted string (in bytes) including the prefix, or 0 on
+    //   failure.
+    ///////////////////////////////////////////////////////////////////////////////////////////////
     private uint ExtractLengthPrefixedString(ReadOnlySpan<byte> payload, uint bitOffset,
         FieldBag bag, ref FieldSlot slot)
     {
@@ -1365,7 +1373,7 @@ public class FieldExtractor
         if (byteOffset + 4u > (uint)payload.Length)
         {
             DebugLog.Write(LogChannel.Fields,
-                $"ExtractLengthPrefixedString: length prefix at byte {byteOffset} " +
+                $"FieldExtractor.ExtractLengthPrefixedString: field '{slot.GetName(bag)}' length prefix at byte {byteOffset} " +
                 $"exceeds payload length {(uint)payload.Length}, slot not set", LogLevel.Error);
             return 0;
         }
@@ -1375,21 +1383,19 @@ public class FieldExtractor
         if (declaredLength > available)
         {
             DebugLog.Write(LogChannel.Fields,
-                $"ExtractLengthPrefixedString: declared length {declaredLength} at byte {byteOffset} " +
-                $"exceeds available {available}, slot not set", LogLevel.Error);
+                $"FieldExtractor.ExtractLengthPrefixedString: field '{slot.GetName(bag)}' declared length {declaredLength} " +
+                $"at byte {byteOffset} exceeds available {available}, slot not set", LogLevel.Error);
             return 0;
         }
 
-        if (declaredLength > 63)
-        {
-            declaredLength = 63;
-            DebugLog.Write(LogChannel.Fields, "truncating long string:", LogLevel.Trace);
-            DebugLog.Write(LogChannel.Fields, 
-                SoeHexDump.Format(payload.Slice((int)stringStart, (int)declaredLength)), LogLevel.Trace);
-        }
         ReadOnlySpan<byte> stringBytes = payload.Slice((int)stringStart, (int)declaredLength);
-        slot.SetAsciiString(bag, stringBytes);
-        return (uint)stringBytes.Length + 4;
+        slot.SetStringType(bag, FieldType.LengthPrefixedString);
+
+        DebugLog.Write(LogChannel.Fields,
+            $"FieldExtractor.ExtractLengthPrefixedString: field '{slot.GetName(bag)}' stored {declaredLength} bytes " +
+            $"from byte {stringStart}", LogLevel.Trace);
+
+        return declaredLength + 4u;
     }
 
     ///////////////////////////////////////////////////////////////////////////////////////////////
@@ -2105,6 +2111,7 @@ public class FieldExtractor
     {
         return _bags[(int)(uint)_activeBag].GetDoubleAt(slot);
     }
+
     ///////////////////////////////////////////////////////////////////////////////////////////
     // GetBytesAt
     //
@@ -2113,16 +2120,17 @@ public class FieldExtractor
     // selected by the most recently entered gate, or the root bag set when the extraction
     // completed.
     //
-    // The returned span is valid only until the bag is cleared or released; after that the
-    // arena bytes may belong to a new tenant.
+    // The returned span is valid only until the bag is cleared or released, or as long as
+    // the payload for a string held in the payload.
     //
-    // slot:  The slot to read.
+    // slot:     The slot to read.
+    // payload:  The payload the active bag was extracted from.
     //
     // Returns:  The span over the slot's string bytes.
     ///////////////////////////////////////////////////////////////////////////////////////////
-    public ReadOnlySpan<byte> GetBytesAt(SlotId slot)
+    public ReadOnlySpan<byte> GetBytesAt(SlotId slot, ReadOnlySpan<byte> payload)
     {
-        return _bags[(int)(uint)_activeBag].GetBytesAt(slot);
+        return _bags[(int)(uint)_activeBag].GetBytesAt(slot, payload);
     }
 
     ///////////////////////////////////////////////////////////////////////////////////////////
@@ -2143,23 +2151,23 @@ public class FieldExtractor
     ///////////////////////////////////////////////////////////////////////////////////////////
     // GetStringAt
     //
-    // Reads the slot as an ASCII string from the active bag, decoding the slot's arena bytes
-    // into a newly-allocated string.  Forwards to the bag's GetBytesAt accessor for the
-    // bytes, which FailFasts on a read failure, then decodes them as ASCII.  The active bag
-    // is the one selected by the most recently entered, or the root bag set when the
+    // Reads the slot as an ASCII string from the active bag, decoding the slot's bytes into
+    // a newly-allocated string.  Forwards to the bag's GetBytesAt accessor for the bytes,
+    // which FailFasts on a read failure, then decodes them as ASCII.  The active bag is the
+    // one selected by the most recently entered gate, or the root bag set when the
     // extraction completed.
     //
-    // The returned string is an independent copy with no reference back to the arena, so it
-    // stays valid after the bag is cleared or released — unlike the span GetBytesAt returns.
-    // Callers in a hot path that must avoid the allocation read GetBytesAt instead.
+    // The returned string is an independent copy with no reference back to the arena or the
+    // payload, so it stays valid after the bag is released and after the payload is gone.
     //
-    // slot:  The slot to read.
+    // slot:     The slot to read.
+    // payload:  The payload the active bag was extracted from.
     //
     // Returns:  The slot's decoded ASCII string.
     ///////////////////////////////////////////////////////////////////////////////////////////
-    public string GetStringAt(SlotId slot)
+    public string GetStringAt(SlotId slot, ReadOnlySpan<byte> payload)
     {
-        ReadOnlySpan<byte> bytes = _bags[(int)(uint)_activeBag].GetBytesAt(slot);
+        ReadOnlySpan<byte> bytes = _bags[(int)(uint)_activeBag].GetBytesAt(slot, payload);
         string value = System.Text.Encoding.ASCII.GetString(bytes);
 
         return value;

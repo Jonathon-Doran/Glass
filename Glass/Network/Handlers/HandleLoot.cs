@@ -173,7 +173,7 @@ public class HandleLoot : OpcodeHandler
             // The message includes what I believe to be the killer.  Perhaps it is the looter.
             SpawnId killerId = (SpawnId)_extractor.GetUIntAt(_killerId_Slot);
             string killerName = ZoneRepository.Instance.LookupSpawnName(zoneId, killerId);
-            mobName = FieldNodes.AddStringNode(_extractor, _mobName_Slot, "Mob", root);
+            mobName = FieldNodes.AddStringNode(_extractor, _mobName_Slot, data, "Mob", root);
 
             // unknown 1 is a blob, unknown 2
             FieldNodes.AddUIntNode(_extractor, _unknown2_Slot, "Unknown 2", root, "?");
@@ -185,8 +185,8 @@ public class HandleLoot : OpcodeHandler
                 FieldDisplayNode itemNode = new FieldDisplayNode("Entry " + (bagIndex + 1));
                 root.AddChild(itemNode);
 
-                FieldNodes.AddStringNode(_extractor, _entryName_Slot, "Item", itemNode);
-                FieldNodes.AddStringNode(_extractor, _entryString_Slot, "Item String", itemNode);
+                FieldNodes.AddStringNode(_extractor, _entryName_Slot, data, "Item", itemNode);
+                FieldNodes.AddStringNode(_extractor, _entryString_Slot, data, "Item String", itemNode);
 
                 FieldDisplayNode quadSubtree = new FieldDisplayNode("Item Quads");
                 itemNode.AddChild(quadSubtree);

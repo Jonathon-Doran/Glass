@@ -25,9 +25,20 @@ public struct Collection
     private FieldDefinition[] _fields;
     private ushort _slotCount;
     private uint _arenaEstimate;
-    private const uint NameArenaAllowance = 32;
+    private uint _stringFieldCount;
     private const uint Value64ArenaBytes = 8;
-    private const uint StringArenaAllowance = 64;
+
+    ///////////////////////////////////////////////////////////////////////////////////////////
+    // StringFieldCount
+    //
+    // The number of string-typed fields (null-terminated or length-prefixed) in this
+    // collection.  Each one stores at most one terminator byte in a bag's arena beyond its
+    // string bytes.
+    ///////////////////////////////////////////////////////////////////////////////////////////
+    public uint StringFieldCount
+    {
+        get { return _stringFieldCount; }
+    }
 
     ///////////////////////////////////////////////////////////////////////////////////////////
     // Collection (constructor)
@@ -50,23 +61,12 @@ public struct Collection
     ///////////////////////////////////////////////////////////////////////////////////////////
     // Fields
     //
-    // The collection's ordered field definitions.  Setting them computes the two
-    // bag-sizing quantities in a single walk: SlotCount becomes the field count;
-    // ArenaEstimate becomes the count of string-typed fields times a per-string allowance
-    // of 64 bytes — a deliberate over-estimate of the arena a bag for this collection may
-    // need.
-    //
-    // Must be set through the collection array element directly
-    // (_collections[handle].Fields = ...); set on a copy, the computed values are lost.
-    ///////////////////////////////////////////////////////////////////////////////////////////
-    ///////////////////////////////////////////////////////////////////////////////////////////
-    // Fields
-    //
-    // The collection's ordered field definitions.  Setting them computes the two
-    // bag-sizing quantities in a single walk: SlotCount becomes the field count;
-    // ArenaEstimate becomes the sum of a 32-byte name allowance per field, a 64-byte
-    // allowance per string-typed field, 8 bytes per 64-bit field (Int64, UInt64, Double),
-    // and the declared byte count of every field that carries one.
+    // The collection's ordered field definitions.  Setting them computes the bag-sizing
+    // quantities in a single walk: SlotCount becomes the field count; StringFieldCount
+    // becomes the count of string-typed fields; ArenaEstimate becomes the arena bytes that
+    // do not depend on the payload: each non-empty field name's length plus its terminator,
+    // 8 bytes per 64-bit field (Int64, UInt64, Double), and the declared byte count of every
+    // field that carries one.
     //
     // Must be set through the collection array element directly
     // (_collections[handle].Fields = ...); set on a copy, the computed values are lost.
@@ -85,6 +85,7 @@ public struct Collection
             uint stringFieldCount = 0;
             uint value64FieldCount = 0;
             uint blobByteTotal = 0;
+            uint nameByteTotal = 0;
             for (uint fieldIndex = 0; fieldIndex < (uint)value.Length; fieldIndex++)
             {
                 FieldEncoding encoding = value[fieldIndex].Encoding;
@@ -101,19 +102,25 @@ public struct Collection
                     value64FieldCount++;
                 }
 
+                string fieldName = value[fieldIndex].Name;
+                if (string.IsNullOrEmpty(fieldName) == false)
+                {
+                    nameByteTotal += (uint)fieldName.Length + 1u;
+                }
+
                 blobByteTotal += value[fieldIndex].ByteCount;
             }
 
             _slotCount = (ushort)value.Length;
-            _arenaEstimate = ((uint)value.Length * NameArenaAllowance)
-                            + (stringFieldCount * StringArenaAllowance)
+            _stringFieldCount = stringFieldCount;
+            _arenaEstimate = nameByteTotal
                             + (value64FieldCount * Value64ArenaBytes)
                             + blobByteTotal;
 
             DebugLog.Write(LogChannel.Fields, "Collection.Fields: '" + _name + "' slotCount "
-                + _slotCount + ", strings " + stringFieldCount + ", 64-bit fields "
-                + value64FieldCount + ", blob bytes " + blobByteTotal + ", arenaEstimate "
-                + _arenaEstimate, LogLevel.Trace);
+                + _slotCount + ", strings " + stringFieldCount + ", name bytes " + nameByteTotal
+                + ", 64-bit fields " + value64FieldCount + ", blob bytes " + blobByteTotal
+                + ", arenaEstimate " + _arenaEstimate, LogLevel.Trace);
         }
     }
 
@@ -140,8 +147,9 @@ public struct Collection
     ///////////////////////////////////////////////////////////////////////////////////////////
     // ArenaEstimate
     //
-    // The recommended arena size in bytes for a bag for this collection: the count of
-    // string-typed fields times a per-string allowance.
+    // The arena bytes a bag for this collection needs that do not depend on the payload:
+    // field names with terminators, 64-bit values, and declared-size fields.  String bytes
+    // are not included.
     ///////////////////////////////////////////////////////////////////////////////////////////
     public uint ArenaEstimate
     {

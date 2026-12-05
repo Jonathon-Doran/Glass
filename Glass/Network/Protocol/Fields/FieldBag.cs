@@ -770,39 +770,45 @@ public sealed class FieldBag
     ///////////////////////////////////////////////////////////////////////////////////////////////
     // GetBytesAt
     //
-    // Reads the slot at the given index as a span over its ASCII string bytes, resolved
-    // from this bag's arena.  The slot is required: an out-of-range index or a failed
-    // slot-level read is a schema or extraction integrity violation and halts the process
-    // via FailFast with the failure details preserved in the Fields log channel.
+    // Reads the slot at the given index as a span over its ASCII string bytes, resolved from
+    // the given payload.  The slot is required: an out-of-range index or a failed slot-level
+    // read is a schema or extraction integrity violation and halts the process via FailFast
+    // with the failure details preserved in the Fields log channel.
     //
-    // The returned span is valid only until this bag is cleared or released; after that
-    // the arena bytes may belong to a new tenant.
+    // The returned span is valid only as long as the payload.
     //
     // slot:     The slot identifier carrying the index of the slot to read.
+    // payload:  The payload this bag was extracted from.
     //
     // Returns:  The span over the slot's string bytes.  Does not return on failure.
     ///////////////////////////////////////////////////////////////////////////////////////////////
-    public ReadOnlySpan<byte> GetBytesAt(SlotId slot)
+    public ReadOnlySpan<byte> GetBytesAt(SlotId slot, ReadOnlySpan<byte> payload)
     {
         if (slot.Index >= _slotsInUse)
         {
             string rangeFailure = CollectionName + " FieldBag.GetBytesAt: slot.Index "
                 + slot.Index + " out of range [0, " + _slotsInUse + ")";
-            DebugLog.Write(LogChannel.Fields, rangeFailure);
+            DebugLog.Write(LogChannel.Fields, rangeFailure, LogLevel.Error);
             Environment.FailFast(rangeFailure);
         }
+
         ref FieldSlot fieldSlot = ref SlotAt(slot.Index);
         ReadOnlySpan<byte> value;
-        SlotReadResult result = fieldSlot.TryGetAsciiBytes(this, out value);
+ 
+        SlotReadResult result = fieldSlot.TryGetStringBytes(this, payload, out value);
+
         if (result != SlotReadResult.Success)
         {
             string readFailure = CollectionName + " FieldBag.GetBytesAt: required slot '"
                 + fieldSlot.GetName(this) + "' at index " + slot.Index
-                + " in collection '" + CollectionName + "' failed with " + result
-                + ", slot type is " + fieldSlot.Type;
-            DebugLog.Write(LogChannel.Fields, readFailure);
+                + " failed with " + result + ", slot type is " + fieldSlot.Type;
+            DebugLog.Write(LogChannel.Fields, readFailure, LogLevel.Error);
             Environment.FailFast(readFailure);
         }
+
+        DebugLog.Write(LogChannel.Fields, CollectionName + " FieldBag.GetBytesAt: read " + value.Length
+            + " bytes from slot '" + fieldSlot.GetName(this) + "' of type " + fieldSlot.Type,
+            LogLevel.Trace);
         return value;
     }
 
@@ -942,8 +948,9 @@ public sealed class FieldBag
     //            Must start below any real Sequence (-1) so the first call visits the
     //            lowest-Sequence filled slot; advanced to the returned slot's Sequence on
     //            each call.
+    // payload:   The payload this bag was extracted from.
     ///////////////////////////////////////////////////////////////////////////////////////////////
-    internal FieldBinding? NextAfter(ref int position)
+    internal FieldBinding? NextAfter(ref int position, ReadOnlySpan<byte> payload)
     {
         bool found = false;
         uint bestIndex = 0;
@@ -979,7 +986,7 @@ public sealed class FieldBag
         position = (int)bestSequence;
 
         ref FieldSlot slot = ref SlotAt(bestIndex);
-        return new FieldBinding(slot.GetName(this), slot.AsString(this));
+        return new FieldBinding(slot.GetName(this), slot.AsString(this, payload));
     }
 
     ///////////////////////////////////////////////////////////////////////////////////////////////

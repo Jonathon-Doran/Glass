@@ -85,7 +85,7 @@ public class HandleFormattedMessage : OpcodeHandler
                 return;
             }
 
-            string message = _extractor.GetStringAt(_messageIdSlot);
+            string message = _extractor.GetStringAt(_messageIdSlot, data);
             uint code = _extractor.GetUIntAt(_messageCodeSlot);
         }
         finally
@@ -118,7 +118,7 @@ public class HandleFormattedMessage : OpcodeHandler
                 return root;
             }
 
-            string message = _extractor.GetStringAt(_messageIdSlot);
+            string message = _extractor.GetStringAt(_messageIdSlot, data);
             uint code = _extractor.GetUIntAt(_messageCodeSlot);
 
             FieldNodes.AddLabeledNode(_extractor, _messageIdSlot, "message = " + message, root);

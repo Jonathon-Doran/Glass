@@ -15,10 +15,10 @@ namespace Glass.Network.Protocol.Fields;
 // these.  32-bit numeric payloads (Int, UInt, Float) and gate handles live in the 32-bit
 // value field.  64-bit numeric payloads (Int64, UInt64, Double), blobs, and uint arrays
 // live in the owning bag's arena; the slot holds a 16-bit arena offset and carries the
-// byte length in the value field.  ASCII strings live in the arena null-terminated,
-// referenced by the 16-bit arena offset alone.  The field name's bytes likewise live in
-// the arena null-terminated, referenced by a separate 16-bit offset.  The slot's Type tag
-// determines how the value field is interpreted.
+// byte length in the value field.  String bytes are not stored: a string slot locates
+// its bytes in the payload from its wire bit offset, wire bit length, and type.  The
+// field name's bytes live in the arena null-terminated, referenced by a separate 16-bit
+// offset.  The slot's Type tag determines how the value field is interpreted.
 //
 // The slot holds no reference to the arena.  Setters and getters that touch arena-backed
 // data take the arena as a span parameter supplied by the owning bag.
@@ -647,79 +647,99 @@ public struct FieldSlot
     }
 
     ///////////////////////////////////////////////////////////////////////////////////////////////
-    // SetAsciiString
+    // SetStringType
     //
-    // Stores ASCII string bytes in the owning bag's arena, guaranteed null-terminated, and
-    // records the arena offset of the first byte in the slot.  If the given bytes do not
-    // already end with a null, a single null byte is appended in the arena immediately
-    // after them.  The string's identity is the arena offset alone; the value field is not
-    // touched.  An empty input stores just a terminator, so an empty string occupies one
-    // arena byte at a real offset, distinguishable from an absent field.
+    // Marks the slot as a string whose bytes remain in the packet payload.  No bytes are
+    // stored; the string's location is derived at read time from the slot's wire bit offset
+    // and wire bit length, which the caller sets separately.  The arena offset is set to the
+    // NoArenaData sentinel.  A type other than NullTerminatedString or LengthPrefixedString
+    // is logged and leaves the slot unchanged.
     //
-    // bag:    The bag that owns this slot; receives the string bytes into its arena.
-    // bytes:  The ASCII bytes to store, with or without a trailing null.
+    // bag:   The bag that owns this slot; supplies the field name for logging.
+    // type:  NullTerminatedString or LengthPrefixedString.
     ///////////////////////////////////////////////////////////////////////////////////////////////
-    public void SetAsciiString(FieldBag bag, ReadOnlySpan<byte> bytes)
+    public void SetStringType(FieldBag bag, FieldType type)
     {
-        bool alreadyTerminated = (bytes.Length > 0) && (bytes[bytes.Length - 1] == 0);
-
-        if (alreadyTerminated == true)
+        if ((type != FieldType.NullTerminatedString) && (type != FieldType.LengthPrefixedString))
         {
-            _arenaOffset = bag.InsertIntoArena(bytes);
-        }
-        else
-        {
-            Span<byte> terminator = stackalloc byte[1];
-            terminator[0] = 0;
-            if (bytes.Length > 0)
-            {
-                _arenaOffset = bag.InsertIntoArena(bytes);
-                bag.InsertIntoArena(terminator);
-            }
-            else
-            {
-                _arenaOffset = bag.InsertIntoArena(terminator);
-            }
+            DebugLog.Write(LogChannel.Fields, "FieldSlot.SetStringType: " + GetName(bag)
+                + " given type " + type + ", which is not a string type, slot unchanged", LogLevel.Error);
+            return;
         }
 
-        _type = FieldType.AsciiString;
+        _value = 0u;
+        _arenaOffset = NoArenaData;
+        _type = type;
+
+        DebugLog.Write(LogChannel.Fields, "FieldSlot.SetStringType: " + GetName(bag)
+            + " set to " + type, LogLevel.Trace);
     }
 
     ///////////////////////////////////////////////////////////////////////////////////////////////
-    // TryGetAsciiBytes
+    // TryGetStringBytes
     //
-    // Returns a read-only span over the slot's ASCII string bytes, resolved from the
-    // owning bag's arena by scanning to the string's null terminator, which is excluded
-    // from the span.  A stored empty string yields Success with an empty span.  
+    // Returns a read-only span over the slot's string bytes in the given payload.  For a
+    // NullTerminatedString the first string byte is at the wire byte offset and the length
+    // is the wire byte length minus the terminator.  For a LengthPrefixedString the first
+    // string byte is four bytes past the wire byte offset and the length is the wire byte
+    // length minus the four prefix bytes.  The terminator and prefix are excluded from the
+    // span.
     //
-    // The returned span is valid only until the bag is cleared or released; after that the
-    // arena bytes may belong to a new tenant.
+    // The returned span is valid only as long as the payload it was taken from.
     //
-    // bag:      The bag that owns this slot; supplies the arena bytes.
+    // bag:      The bag that owns this slot; supplies the field name for logging.
+    // payload:  The payload the slot was extracted from.
     // value:    Receives the span on success, an empty span otherwise.
     //
     // Returns:  SlotReadResult.Success on success, SlotReadResult.TypeMismatch if the
-    //           slot's type is not AsciiString or the bag is null,
-    //           SlotReadResult.EmptyPayload if no string was ever stored in the slot.
+    //           slot's type is not NullTerminatedString or LengthPrefixedString,
+    //           SlotReadResult.InvalidSlot if the wire length is too short for the layout
+    //           or the string lies outside the payload.
     ///////////////////////////////////////////////////////////////////////////////////////////////
-    public SlotReadResult TryGetAsciiBytes(FieldBag bag, out ReadOnlySpan<byte> value)
+    public SlotReadResult TryGetStringBytes(FieldBag bag, ReadOnlySpan<byte> payload,
+        out ReadOnlySpan<byte> value)
     {
-        if (_type != FieldType.AsciiString)
+        uint overheadBytes;
+        uint leadingBytes;
+        if (_type == FieldType.NullTerminatedString)
+        {
+            overheadBytes = 1u;
+            leadingBytes = 0u;
+        }
+        else if (_type == FieldType.LengthPrefixedString)
+        {
+            overheadBytes = 4u;
+            leadingBytes = 4u;
+        }
+        else
         {
             value = ReadOnlySpan<byte>.Empty;
             return SlotReadResult.TypeMismatch;
         }
 
-        if (_arenaOffset == NoArenaData)
+        uint wireStart = _wireBitOffset / 8u;
+        uint wireByteLength = _wireBitLength / 8u;
+        if (wireByteLength < overheadBytes)
         {
-            DebugLog.Write(LogChannel.Fields,
-                "FieldSlot.TryGetAsciiBytes: " + GetName(bag)
-                + " has no stored string, returning empty span");
+            DebugLog.Write(LogChannel.Fields, "FieldSlot.TryGetStringBytes: " + GetName(bag)
+                + " type " + _type + " wire length " + wireByteLength + " is less than "
+                + overheadBytes + " overhead bytes", LogLevel.Error);
             value = ReadOnlySpan<byte>.Empty;
-            return SlotReadResult.EmptyPayload;
+            return SlotReadResult.InvalidSlot;
         }
 
-        value = bag.SliceArenaString(_arenaOffset);
+        uint stringStart = wireStart + leadingBytes;
+        uint stringLength = wireByteLength - overheadBytes;
+        if ((ulong)stringStart + stringLength > (ulong)payload.Length)
+        {
+            DebugLog.Write(LogChannel.Fields, "FieldSlot.TryGetStringBytes: " + GetName(bag)
+                + " type " + _type + " string at byte " + stringStart + " length " + stringLength
+                + " exceeds payload length " + payload.Length, LogLevel.Error);
+            value = ReadOnlySpan<byte>.Empty;
+            return SlotReadResult.InvalidSlot;
+        }
+
+        value = payload.Slice((int)stringStart, (int)stringLength);
         return SlotReadResult.Success;
     }
 
@@ -727,12 +747,11 @@ public struct FieldSlot
     // GetLength
     //
     // Returns the decoded payload length in bytes for this slot.  Numeric types (Int,
-    // UInt, Float) report 4, the decoded width of a 32-bit value.  AsciiString reports
-    // the stored byte count including the null terminator, resolved by scanning the
-    // string in the owning bag's arena.  An AsciiString slot with no stored string
-    // reports zero.  Empty slots report zero.
+    // UInt, Float) report 4, the decoded width of a 32-bit value; 64-bit types report 8;
+    // a UIntArray reports its byte count.  String slots, Empty slots, and all other types
+    // report zero.
     //
-    // bag:      The bag that owns this slot; supplies the arena bytes for string slots.
+    // bag:      The bag that owns this slot.  Not used.
     //
     // Returns:  Payload length in bytes.
     ///////////////////////////////////////////////////////////////////////////////////////////////
@@ -750,17 +769,6 @@ public struct FieldSlot
             case FieldType.Double:
                 return 8;
 
-            case FieldType.AsciiString:
-                {
-                    if (_arenaOffset == NoArenaData)
-                    {
-                        DebugLog.Write(LogChannel.Fields, "FieldSlot.GetLength: " + GetName(bag)
-                            + " has no stored string, returning 0");
-                        return 0;
-                    }
-
-                    return (uint)bag.SliceArenaString(_arenaOffset).Length + 1u;
-                }
             case FieldType.UIntArray:
                 return _value;
 
@@ -814,16 +822,18 @@ public struct FieldSlot
     // Returns the slot's value formatted as a string according to its current type.
     // Integer types render in hex with a "0x" prefix and eight-digit zero padding,
     // followed by the decimal value in parentheses.  Float and Double render as decimal with
-    // three digits after the radix.  AsciiString renders as the stored characters, resolved
-    // from the owning bag's arena; an empty stored string renders as an empty string.
+    // three digits after the radix.  NullTerminatedString and LengthPrefixedString render as
+    // their characters, resolved from the payload; an empty string renders as an empty string.
     // Any read failure or unconvertible type is logged and renders as an empty string.
     //
     // bag:      The bag that owns this slot; supplies the arena bytes for the name and
     //           for AsciiString values.
+    // payload:  The payload the bag was extracted from; supplies the bytes for
+    //           NullTerminatedString and LengthPrefixedString values.
     //
     // Returns:  The formatted value, or an empty string on any failure described above.
     ///////////////////////////////////////////////////////////////////////////////////////////////
-    internal string AsString(FieldBag bag)
+    internal string AsString(FieldBag bag, ReadOnlySpan<byte> payload)
     {
         switch (_type)
         {
@@ -905,20 +915,17 @@ public struct FieldSlot
                     return string.Empty;
                 }
 
-            case FieldType.AsciiString:
+            case FieldType.NullTerminatedString:
+            case FieldType.LengthPrefixedString:
                 {
                     ReadOnlySpan<byte> bytes;
-                    SlotReadResult result = TryGetAsciiBytes(bag, out bytes);
+                    SlotReadResult result = TryGetStringBytes(bag, payload, out bytes);
                     if (result == SlotReadResult.Success)
                     {
                         return Encoding.ASCII.GetString(bytes);
                     }
-                    if (result == SlotReadResult.EmptyPayload)
-                    {
-                        return string.Empty;
-                    }
                     DebugLog.Write(LogChannel.Fields, "FieldSlot.AsString: " + GetName(bag)
-                        + " AsciiString read failed: " + result);
+                        + " " + _type + " read failed: " + result, LogLevel.Warn);
                     return string.Empty;
                 }
             case FieldType.Blob:

@@ -131,10 +131,10 @@ public class HandleRaid : OpcodeHandler
             }
 
             uint subtype = _extractor.GetUIntAt(_subType_Slot);
-            string characterName = _extractor.GetStringAt(_name_Slot);
-            RaidId raidId = (RaidId) _extractor.GetUIntAt(_raidId_Slot);
+            string characterName = _extractor.GetStringAt(_name_Slot, data);
+            RaidId raidId = (RaidId)_extractor.GetUIntAt(_raidId_Slot);
 
-            HandleAllSubtypes(raidId, metadata);
+            HandleAllSubtypes(raidId, data, metadata);
         }
         finally
         {
@@ -150,11 +150,12 @@ public class HandleRaid : OpcodeHandler
     // one subtype should be present in the data.
     //
     // raidId:    The raid id from the message header
+    // data:      The application payload
     // metadata:  Packet metadata (timestamp, source/dest)
     //
     // Returns:   Nothing
     ///////////////////////////////////////////////////////////////////////////////////////////////
-    private void HandleAllSubtypes(RaidId raidId, PacketMetadata metadata)
+    private void HandleAllSubtypes(RaidId raidId, ReadOnlySpan<byte> data, PacketMetadata metadata)
     {
         foreach (SubtypeEntry entry in _subtypes)
         {
@@ -175,7 +176,7 @@ public class HandleRaid : OpcodeHandler
             }
 
             _extractor.EnterGate(gate, 0);
-            entry.Handle(raidId, metadata);
+            entry.Handle(raidId, data, metadata);
             _extractor.EnterGate(_root_gate, 0);
             return;
         }
@@ -214,9 +215,10 @@ public class HandleRaid : OpcodeHandler
     // the raid's ungrouped members.  A raid that is not held is an error.
     //
     // raidId:    The raid id from the message header
+    // data:      The application payload
     // metadata:  Packet metadata (timestamp, source/dest)
     ///////////////////////////////////////////////////////////////////////////////////////////////
-    private void Handle_Z2C_00(RaidId raidId, PacketMetadata metadata)
+    private void Handle_Z2C_00(RaidId raidId, ReadOnlySpan<byte> data, PacketMetadata metadata)
     {
         CollectionHandle Z2C_00_Collection = _registry.GetCollectionHandle(_patchLevel, "Raid_Z2C_00");
         SlotId name_Slot = _registry.IndexOfField(Z2C_00_Collection, "Name");
@@ -225,7 +227,7 @@ public class HandleRaid : OpcodeHandler
         SlotId class_Slot = _registry.IndexOfField(Z2C_00_Collection, "Class");
         SlotId level_Slot = _registry.IndexOfField(Z2C_00_Collection, "Level");
 
-        string name = _extractor.GetStringAt(name_Slot);
+        string name = _extractor.GetStringAt(name_Slot, data);
         CharacterId characterId = (CharacterId)_extractor.GetUIntAt(characterId_Slot);
         EQClass classValue = (EQClass)_extractor.GetUIntAt(class_Slot);
         uint level = _extractor.GetUIntAt(level_Slot);
@@ -291,14 +293,15 @@ public class HandleRaid : OpcodeHandler
     // name with no character id is ignored.  A raid that is not held is an error.
     //
     // raidId:    The raid id from the message header
+    // data:      The application payload
     // metadata:  Packet metadata (timestamp, source/dest)
     ///////////////////////////////////////////////////////////////////////////////////////////////
-    private void Handle_Z2C_01(RaidId raidId, PacketMetadata metadata)
+    private void Handle_Z2C_01(RaidId raidId, ReadOnlySpan<byte> data, PacketMetadata metadata)
     {
         CollectionHandle Z2C_01_Collection = _registry.GetCollectionHandle(_patchLevel, "Raid_Z2C_01");
         SlotId name_Slot = _registry.IndexOfField(Z2C_01_Collection, "Name");
 
-        string name = _extractor.GetStringAt(name_Slot);
+        string name = _extractor.GetStringAt(name_Slot, data);
 
         if (CharacterRepository.Instance.TryGetCharacterIdByName(name, out CharacterId characterId) == false)
         {
@@ -349,15 +352,16 @@ public class HandleRaid : OpcodeHandler
     // ignored.  A raid that is not held is an error.
     //
     // raidId:    The raid id from the message header
+    // data:      The application payload
     // metadata:  Packet metadata (timestamp, source/dest)
     ///////////////////////////////////////////////////////////////////////////////////////////////
-    private void Handle_Z2C_03(RaidId raidId, PacketMetadata metadata)
+    private void Handle_Z2C_03(RaidId raidId, ReadOnlySpan<byte> data, PacketMetadata metadata)
     {
         CollectionHandle Z2C_03_Collection = _registry.GetCollectionHandle(_patchLevel, "Raid_Z2C_03");
         SlotId name_Slot = _registry.IndexOfField(Z2C_03_Collection, "Name");
         SlotId groupId_Slot = _registry.IndexOfField(Z2C_03_Collection, "GroupId");
 
-        string name = _extractor.GetStringAt(name_Slot);
+        string name = _extractor.GetStringAt(name_Slot, data);
         uint groupNumber = _extractor.GetUIntAt(groupId_Slot);
 
         if (CharacterRepository.Instance.TryGetCharacterIdByName(name, out CharacterId characterId) == false)
@@ -409,9 +413,10 @@ public class HandleRaid : OpcodeHandler
     // removed and is left as it is.
     //
     // raidId:    The raid id from the message header
+    // data:      The application payload
     // metadata:  Packet metadata (timestamp, source/dest)
     ///////////////////////////////////////////////////////////////////////////////////////////////
-    private void Handle_Z2C_05(RaidId raidId, PacketMetadata metadata)
+    private void Handle_Z2C_05(RaidId raidId, ReadOnlySpan<byte> data, PacketMetadata metadata)
     {
         CollectionHandle Z2C_01_Collection = _registry.GetCollectionHandle(_patchLevel, "Raid_Z2C_01");
  
@@ -430,9 +435,10 @@ public class HandleRaid : OpcodeHandler
     // Not yet acted upon; logs that the subtype was seen.
     //
     // raidId:    The raid id from the message header
+    // data:      The application payload
     // metadata:  Packet metadata (timestamp, source/dest)
     ///////////////////////////////////////////////////////////////////////////////////////////////
-    private void Handle_Z2C_06(RaidId raidId, PacketMetadata metadata)
+    private void Handle_Z2C_06(RaidId raidId, ReadOnlySpan<byte> data, PacketMetadata metadata)
     {
 
     }
@@ -444,16 +450,17 @@ public class HandleRaid : OpcodeHandler
     // raid already held is left as it is.
     //
     // raidId:    The raid id from the message header
+    // data:      The application payload
     // metadata:  Packet metadata (timestamp, source/dest)
     ///////////////////////////////////////////////////////////////////////////////////////////////
-    private void Handle_Z2C_08(RaidId raidId, PacketMetadata metadata)
+    private void Handle_Z2C_08(RaidId raidId, ReadOnlySpan<byte> data, PacketMetadata metadata)
     {
         CollectionHandle Z2C_08_Collection = _registry.GetCollectionHandle(_patchLevel, "Raid_Z2C_08");
         SlotId name_Slot = _registry.IndexOfField(Z2C_08_Collection, "Name");
         SlotId characterID_Slot = _registry.IndexOfField(Z2C_08_Collection, "CharacterId");
         SlotId unknown1_Slot = _registry.IndexOfField(Z2C_08_Collection, "Unknown1");
 
-        string name = _extractor.GetStringAt(name_Slot);
+        string name = _extractor.GetStringAt(name_Slot, data);
         CharacterId leaderId = (CharacterId)_extractor.GetUIntAt(characterID_Slot);
 
         if (RaidRepository.Instance.TryGetRaid(raidId, out Raid? raid))
@@ -478,9 +485,10 @@ public class HandleRaid : OpcodeHandler
     // Not yet acted upon; logs that the subtype was seen.
     //
     // raidId:    The raid id from the message header
+    // data:      The application payload
     // metadata:  Packet metadata (timestamp, source/dest)
     ///////////////////////////////////////////////////////////////////////////////////////////////
-    private void Handle_Z2C_0A(RaidId raidId, PacketMetadata metadata)
+    private void Handle_Z2C_0A(RaidId raidId, ReadOnlySpan<byte> data, PacketMetadata metadata)
     {
     }
 
@@ -492,14 +500,15 @@ public class HandleRaid : OpcodeHandler
     // in no group is an error.
     //
     // raidId:    The raid id from the message header
+    // data:      The application payload
     // metadata:  Packet metadata (timestamp, source/dest)
     ///////////////////////////////////////////////////////////////////////////////////////////////
-    private void Handle_Z2C_0D(RaidId raidId, PacketMetadata metadata)
+    private void Handle_Z2C_0D(RaidId raidId, ReadOnlySpan<byte> data, PacketMetadata metadata)
     {
         CollectionHandle Z2C_0D_Collection = _registry.GetCollectionHandle(_patchLevel, "Raid_Z2C_0D");
         SlotId name_Slot = _registry.IndexOfField(Z2C_0D_Collection, "Name");
 
-        string name = _extractor.GetStringAt(name_Slot);
+        string name = _extractor.GetStringAt(name_Slot, data);
 
         if (CharacterRepository.Instance.TryGetCharacterIdByName(name, out CharacterId characterId) == false)
         {
@@ -532,9 +541,10 @@ public class HandleRaid : OpcodeHandler
     // not held is an error.
     //
     // raidId:    The raid id from the message header
+    // data:      The application payload
     // metadata:  Packet metadata (timestamp, source/dest)
     ///////////////////////////////////////////////////////////////////////////////////////////////
-    private void Handle_Z2C_0F(RaidId raidId, PacketMetadata metadata)
+    private void Handle_Z2C_0F(RaidId raidId, ReadOnlySpan<byte> data, PacketMetadata metadata)
     {
         CollectionHandle Z2C_0F_Collection = _registry.GetCollectionHandle(_patchLevel, "Raid_Z2C_0F");
         SlotId leavingCharName_Slot = _registry.IndexOfField(Z2C_0F_Collection, "Leaving_Character");
@@ -546,7 +556,7 @@ public class HandleRaid : OpcodeHandler
             return;
         }
 
-        string name = _extractor.GetStringAt(leavingCharName_Slot);
+        string name = _extractor.GetStringAt(leavingCharName_Slot, data);
 
         if (RaidRepository.Instance.TryGetRaid(raidId, out Raid? raid) == false)
         {
@@ -581,14 +591,15 @@ public class HandleRaid : OpcodeHandler
     // id is ignored.  A raid that is not held is an error.
     //
     // raidId:    The raid id from the message header
+    // data:      The application payload
     // metadata:  Packet metadata (timestamp, source/dest)
     ///////////////////////////////////////////////////////////////////////////////////////////////
-    private void Handle_Z2C_10(RaidId raidId, PacketMetadata metadata)
+    private void Handle_Z2C_10(RaidId raidId, ReadOnlySpan<byte> data, PacketMetadata metadata)
     {
         CollectionHandle Z2C_10_Collection = _registry.GetCollectionHandle(_patchLevel, "Raid_Z2C_10");
         SlotId name_Slot = _registry.IndexOfField(Z2C_10_Collection, "Name");
 
-        string name = _extractor.GetStringAt(name_Slot);
+        string name = _extractor.GetStringAt(name_Slot, data);
 
         if (CharacterRepository.Instance.TryGetCharacterIdByName(name, out CharacterId characterId) == false)
         {
@@ -626,9 +637,10 @@ public class HandleRaid : OpcodeHandler
     // Not yet acted upon; logs that the subtype was seen.
     //
     // raidId:    The raid id from the message header
+    // data:      The application payload
     // metadata:  Packet metadata (timestamp, source/dest)
     ///////////////////////////////////////////////////////////////////////////////////////////////
-    private void Handle_Z2C_11(RaidId raidId, PacketMetadata metadata)
+    private void Handle_Z2C_11(RaidId raidId, ReadOnlySpan<byte> data, PacketMetadata metadata)
     {
     }
 
@@ -638,9 +650,10 @@ public class HandleRaid : OpcodeHandler
     // Not yet acted upon; logs that the subtype was seen.
     //
     // raidId:    The raid id from the message header
+    // data:      The application payload
     // metadata:  Packet metadata (timestamp, source/dest)
     ///////////////////////////////////////////////////////////////////////////////////////////////
-    private void Handle_Z2C_12(RaidId raidId, PacketMetadata metadata)
+    private void Handle_Z2C_12(RaidId raidId, ReadOnlySpan<byte> data, PacketMetadata metadata)
     {
     }
 
@@ -650,9 +663,10 @@ public class HandleRaid : OpcodeHandler
     // Not yet acted upon; logs that the subtype was seen.  For this subtype the header value is
     // a ticket, not a raid id.
     // raidId:    The raid id from the message header
+    // data:      The application payload
     // metadata:  Packet metadata (timestamp, source/dest)
     ///////////////////////////////////////////////////////////////////////////////////////////////
-    private void Handle_Z2C_14(RaidId raidId, PacketMetadata metadata)
+    private void Handle_Z2C_14(RaidId raidId, ReadOnlySpan<byte> data, PacketMetadata metadata)
     {
     }
 
@@ -663,9 +677,10 @@ public class HandleRaid : OpcodeHandler
     // a ticket, not a raid id.
     //
     // raidId:    The raid id from the message header
+    // data:      The application payload
     // metadata:  Packet metadata (timestamp, source/dest)
     ///////////////////////////////////////////////////////////////////////////////////////////////
-    private void Handle_Z2C_16(RaidId raidId, PacketMetadata metadata)
+    private void Handle_Z2C_16(RaidId raidId, ReadOnlySpan<byte> data, PacketMetadata metadata)
     {
     }
 
@@ -675,9 +690,10 @@ public class HandleRaid : OpcodeHandler
     // Not yet acted upon; logs that the subtype was seen.
     //
     // raidId:    The raid id from the message header
+    // data:      The application payload
     // metadata:  Packet metadata (timestamp, source/dest)
     ///////////////////////////////////////////////////////////////////////////////////////////////
-    private void Handle_Z2C_18(RaidId raidId, PacketMetadata metadata)
+    private void Handle_Z2C_18(RaidId raidId, ReadOnlySpan<byte> data, PacketMetadata metadata)
     {
     }
 
@@ -689,14 +705,15 @@ public class HandleRaid : OpcodeHandler
     // ignored.  A raid that is not held is an error.
     //
     // raidId:    The raid id from the message header
+    // data:      The application payload
     // metadata:  Packet metadata (timestamp, source/dest)
     ///////////////////////////////////////////////////////////////////////////////////////////////
-    private void Handle_Z2C_1E(RaidId raidId, PacketMetadata metadata)
+    private void Handle_Z2C_1E(RaidId raidId, ReadOnlySpan<byte> data, PacketMetadata metadata)
     {
         CollectionHandle Z2C_1E_Collection = _registry.GetCollectionHandle(_patchLevel, "Raid_Z2C_1E");
         SlotId name_Slot = _registry.IndexOfField(Z2C_1E_Collection, "New_Leader");
 
-        string name = _extractor.GetStringAt(name_Slot);
+        string name = _extractor.GetStringAt(name_Slot, data);
 
         if (CharacterRepository.Instance.TryGetCharacterIdByName(name, out CharacterId characterId) == false)
         {
@@ -747,7 +764,7 @@ public class HandleRaid : OpcodeHandler
             }
 
             uint subtype = FieldNodes.AddUIntNode(_extractor, _subType_Slot, "Subtype", root);
-            FieldNodes.AddStringNode(_extractor, _name_Slot, "Name", root);
+            FieldNodes.AddStringNode(_extractor, _name_Slot, data, "Name", root);
             FieldNodes.AddUIntNode(_extractor, _raidId_Slot, "Raid ID or Ticket", root);
 
             string operation;
@@ -774,7 +791,7 @@ public class HandleRaid : OpcodeHandler
             }
             root.Text = OpcodeName + " (" + operation + ")";
 
-            DescribeAllSubtypes(root);
+            DescribeAllSubtypes(root, data);
         }
         finally
         {
@@ -792,10 +809,11 @@ public class HandleRaid : OpcodeHandler
     // Exactly one subtype should be present in the data.
     //
     // parent:  The parent FDN where new data should be stored
+    // data:    The application payload
     //
     // Returns:   Nothing
     ///////////////////////////////////////////////////////////////////////////////////////////////
-    private void DescribeAllSubtypes(FieldDisplayNode parent)
+    private void DescribeAllSubtypes(FieldDisplayNode parent, ReadOnlySpan<byte> data)
     {
         foreach (SubtypeEntry entry in _subtypes)
         {
@@ -816,7 +834,7 @@ public class HandleRaid : OpcodeHandler
             }
 
             _extractor.EnterGate(gate, 0);
-            entry.Describe(parent);
+            entry.Describe(parent, data);
             _extractor.EnterGate(_root_gate, 0);
             return;
         }
@@ -831,8 +849,9 @@ public class HandleRaid : OpcodeHandler
     // Creates FieldDisplayNodes for the subtype data
     //
     // parent:    The parent FDN where data should be displayed
+    // data:      The application payload
     ///////////////////////////////////////////////////////////////////////////////////////////////
-    private void Describe_Z2C_00(FieldDisplayNode parent)
+    private void Describe_Z2C_00(FieldDisplayNode parent, ReadOnlySpan<byte> data)
     {
         CollectionHandle Z2C_00_Collection = _registry.GetCollectionHandle(_patchLevel, "Raid_Z2C_00");
         SlotId name_Slot = _registry.IndexOfField(Z2C_00_Collection, "Name");
@@ -842,7 +861,7 @@ public class HandleRaid : OpcodeHandler
         SlotId level_Slot = _registry.IndexOfField(Z2C_00_Collection, "Level");
         SlotId isGroupLeader_Slot = _registry.IndexOfField(Z2C_00_Collection, "Is_Group_Leader");
 
-        string name = FieldNodes.AddStringNode(_extractor, name_Slot, "New Member", parent);
+        string name = FieldNodes.AddStringNode(_extractor, name_Slot, data, "New Member", parent);
         FieldNodes.AddUIntNode(_extractor, characterId_Slot, "Character ID", parent);
         FieldNodes.AddUIntNode(_extractor, position_Slot, "Position", parent);
 
@@ -862,13 +881,14 @@ public class HandleRaid : OpcodeHandler
     // Creates FieldDisplayNodes for the subtype data
     //
     // parent:    The parent FDN where data should be displayed
+    // data:      The application payload
     ///////////////////////////////////////////////////////////////////////////////////////////////
-    private void Describe_Z2C_01(FieldDisplayNode parent)
+    private void Describe_Z2C_01(FieldDisplayNode parent, ReadOnlySpan<byte> data)
     {
         CollectionHandle Z2C_01_Collection = _registry.GetCollectionHandle(_patchLevel, "Raid_Z2C_01");
         SlotId name_Slot = _registry.IndexOfField(Z2C_01_Collection, "Name");
 
-        string name = FieldNodes.AddStringNode(_extractor, name_Slot, "Name", parent);
+        string name = FieldNodes.AddStringNode(_extractor, name_Slot, data, "Name", parent);
 
         parent.Text = OpcodeName + " (Remove " + name + " from raid)";
     }
@@ -879,14 +899,15 @@ public class HandleRaid : OpcodeHandler
     // Creates FieldDisplayNodes for the subtype data
     //
     // parent:    The parent FDN where data should be displayed
+    // data:      The application payload
     ///////////////////////////////////////////////////////////////////////////////////////////////
-    private void Describe_Z2C_03(FieldDisplayNode parent)
+    private void Describe_Z2C_03(FieldDisplayNode parent, ReadOnlySpan<byte> data)
     {
         CollectionHandle Z2C_03_Collection = _registry.GetCollectionHandle(_patchLevel, "Raid_Z2C_03");
         SlotId name_Slot = _registry.IndexOfField(Z2C_03_Collection, "Name");
         SlotId groupId_Slot = _registry.IndexOfField(Z2C_03_Collection, "GroupId");
 
-        string name = FieldNodes.AddStringNode(_extractor, name_Slot, "Name", parent);
+        string name = FieldNodes.AddStringNode(_extractor, name_Slot, data, "Name", parent);
         int group = (int)FieldNodes.AddUIntNode(_extractor, groupId_Slot, "Group", parent, "X");
 
         parent.Text = OpcodeName + " (" + name + " changes to group " + group + ")";
@@ -898,13 +919,14 @@ public class HandleRaid : OpcodeHandler
     // Creates FieldDisplayNodes for the subtype data
     //
     // parent:    The parent FDN where data should be displayed
+    // data:      The application payload
     ///////////////////////////////////////////////////////////////////////////////////////////////
-    private void Describe_Z2C_05(FieldDisplayNode parent)
+    private void Describe_Z2C_05(FieldDisplayNode parent, ReadOnlySpan<byte> data)
     {
         CollectionHandle Z2C_01_Collection = _registry.GetCollectionHandle(_patchLevel, "Raid_Z2C_01");
         SlotId name_Slot = _registry.IndexOfField(Z2C_01_Collection, "Name");
 
-        string name = FieldNodes.AddStringNode(_extractor, name_Slot, "Name", parent);
+        string name = FieldNodes.AddStringNode(_extractor, name_Slot, data, "Name", parent);
     }
 
     ///////////////////////////////////////////////////////////////////////////////////////////////
@@ -913,8 +935,9 @@ public class HandleRaid : OpcodeHandler
     // Creates FieldDisplayNodes for the subtype data
     //
     // parent:    The parent FDN where data should be displayed
+    // data:      The application payload
     ///////////////////////////////////////////////////////////////////////////////////////////////
-    private void Describe_Z2C_06(FieldDisplayNode parent)
+    private void Describe_Z2C_06(FieldDisplayNode parent, ReadOnlySpan<byte> data)
     {
         CollectionHandle Z2C_06_Collection = _registry.GetCollectionHandle(_patchLevel, "Raid_Z2C_Roster");
         SlotId unknown1_Slot = _registry.IndexOfField(Z2C_06_Collection, "Unknown_1");
@@ -924,7 +947,7 @@ public class HandleRaid : OpcodeHandler
         SlotId roster_Slot = _registry.IndexOfField(Z2C_06_Collection, "Roster");
 
 
-        FieldNodes.AddStringNode(_extractor, leaderName_Slot, "Leader", parent);
+        FieldNodes.AddStringNode(_extractor, leaderName_Slot, data, "Leader", parent);
         FieldNodes.AddUIntNode(_extractor, unknown1_Slot, "Unknown 1", parent, "X");
         FieldNodes.AddUIntNode(_extractor, unknown2_Slot, "Unknown 2", parent, "X");
         FieldNodes.AddUIntNode(_extractor, memberCount_Slot, "Member Count", parent, "D");
@@ -950,13 +973,13 @@ public class HandleRaid : OpcodeHandler
                 _extractor.EnterGate(Roster_Entries_Gate, bagIndex);
                 membersSeen++;
 
-                string memberName = _extractor.GetStringAt(entryMemberName_Slot);
+                string memberName = _extractor.GetStringAt(entryMemberName_Slot, data);
                 EQClass classValue = (EQClass)_extractor.GetUIntAt(entryClass_Slot);
 
                 FieldDisplayNode memberNode = new FieldDisplayNode(memberName);
                 rosterEntries.AddChild(memberNode);
 
-                FieldNodes.AddStringNode(_extractor, entryMemberName_Slot, "Member", memberNode);
+                FieldNodes.AddStringNode(_extractor, entryMemberName_Slot, data, "Member", memberNode);
                 FieldNodes.AddLabeledNode(_extractor, entryClass_Slot, "Class: " + classValue.ToDisplayString() + " (0x" +
                        classValue.ToString("X") + ")", memberNode);
                 FieldNodes.AddUIntNode(_extractor, entryLevel_Slot, "Level", memberNode, "D");
@@ -978,15 +1001,16 @@ public class HandleRaid : OpcodeHandler
     // Creates FieldDisplayNodes for the subtype data
     //
     // parent:    The parent FDN where data should be displayed
+    // data:      The application payload
     ///////////////////////////////////////////////////////////////////////////////////////////////
-    private void Describe_Z2C_08(FieldDisplayNode parent)
+    private void Describe_Z2C_08(FieldDisplayNode parent, ReadOnlySpan<byte> data)
     {
         CollectionHandle Z2C_08_Collection = _registry.GetCollectionHandle(_patchLevel, "Raid_Z2C_08");
         SlotId name_Slot = _registry.IndexOfField(Z2C_08_Collection, "Name");
         SlotId characterID_Slot = _registry.IndexOfField(Z2C_08_Collection, "CharacterId");
         SlotId unknown1_Slot = _registry.IndexOfField(Z2C_08_Collection, "Unknown1");
 
-        FieldNodes.AddStringNode(_extractor, name_Slot, "Leader ", parent);
+        FieldNodes.AddStringNode(_extractor, name_Slot, data, "Leader ", parent);
         FieldNodes.AddUIntNode(_extractor, characterID_Slot, "Character ID", parent, "X");
         FieldNodes.AddUIntNode(_extractor, unknown1_Slot, "Unknown 1", parent, "X");
     }
@@ -997,15 +1021,16 @@ public class HandleRaid : OpcodeHandler
     // Creates FieldDisplayNodes for the subtype data
     //
     // parent:    The parent FDN where data should be displayed
+    // data:      The application payload
     ///////////////////////////////////////////////////////////////////////////////////////////////
-    private void Describe_Z2C_0A(FieldDisplayNode parent)
+    private void Describe_Z2C_0A(FieldDisplayNode parent, ReadOnlySpan<byte> data)
     {
         CollectionHandle Z2C_0A_Collection = _registry.GetCollectionHandle(_patchLevel, "Raid_Z2C_0A");
         SlotId name_Slot = _registry.IndexOfField(Z2C_0A_Collection, "Name");
         SlotId unknown1_Slot = _registry.IndexOfField(Z2C_0A_Collection, "Unknown1");
         SlotId unknown2_Slot = _registry.IndexOfField(Z2C_0A_Collection, "Unknown2");
 
-        FieldNodes.AddStringNode(_extractor, name_Slot, "Name", parent);
+        FieldNodes.AddStringNode(_extractor, name_Slot, data, "Name", parent);
         FieldNodes.AddUIntNode(_extractor, unknown1_Slot, "Unknown 1", parent, "X");
         FieldNodes.AddUIntNode(_extractor, unknown2_Slot, "Unknown 2", parent, "X");
     }
@@ -1016,15 +1041,16 @@ public class HandleRaid : OpcodeHandler
     // Creates FieldDisplayNodes for the subtype data
     //
     // parent:    The parent FDN where data should be displayed
+    // data:      The application payload
     ///////////////////////////////////////////////////////////////////////////////////////////////
-    private void Describe_Z2C_0D(FieldDisplayNode parent)
+    private void Describe_Z2C_0D(FieldDisplayNode parent, ReadOnlySpan<byte> data)
     {
         CollectionHandle Z2C_0D_Collection = _registry.GetCollectionHandle(_patchLevel, "Raid_Z2C_0D");
         SlotId name_Slot = _registry.IndexOfField(Z2C_0D_Collection, "Name");
         SlotId unknown1_Slot = _registry.IndexOfField(Z2C_0D_Collection, "Unknown1");
         SlotId group_Slot = _registry.IndexOfField(Z2C_0D_Collection, "Group_Number");
 
-        string name = FieldNodes.AddStringNode(_extractor, name_Slot, "New Group Leader", parent);
+        string name = FieldNodes.AddStringNode(_extractor, name_Slot, data, "New Group Leader", parent);
         int group = (int)FieldNodes.AddUIntNode(_extractor, group_Slot, "Group", parent, "D");
         FieldNodes.AddUIntNode(_extractor, unknown1_Slot, "Unknown 1", parent, "X");
 
@@ -1037,8 +1063,9 @@ public class HandleRaid : OpcodeHandler
     // Creates FieldDisplayNodes for the subtype data
     //
     // parent:    The parent FDN where data should be displayed
+    // data:      The application payload
     ///////////////////////////////////////////////////////////////////////////////////////////////
-    private void Describe_Z2C_0F(FieldDisplayNode parent)
+    private void Describe_Z2C_0F(FieldDisplayNode parent, ReadOnlySpan<byte> data)
     {
         CollectionHandle Z2C_0F_Collection = _registry.GetCollectionHandle(_patchLevel, "Raid_Z2C_0F");
         SlotId name_Slot = _registry.IndexOfField(Z2C_0F_Collection, "Name");
@@ -1050,9 +1077,9 @@ public class HandleRaid : OpcodeHandler
         SlotId unknown2_Slot = _registry.IndexOfField(Z2C_0F_Collection, "Unknown2");
         SlotId unknown3_Slot = _registry.IndexOfField(Z2C_0F_Collection, "Unknown3");
 
-        FieldNodes.AddStringNode(_extractor, name_Slot, "Leader", parent);
+        FieldNodes.AddStringNode(_extractor, name_Slot, data, "Leader", parent);
         FieldNodes.AddUIntNode(_extractor, leaderId_Slot, "Leader ID", parent, "X");
-        string name = FieldNodes.AddStringNode(_extractor, leavingCharName_Slot, "Leaving Character", parent);
+        string name = FieldNodes.AddStringNode(_extractor, leavingCharName_Slot, data, "Leaving Character", parent);
         FieldNodes.AddUIntNode(_extractor, characterId_Slot, "Chararacter ID", parent, "X");
 
         FieldNodes.AddUIntNode(_extractor, unknown1_Slot, "Unknown 1", parent, "X");
@@ -1068,15 +1095,16 @@ public class HandleRaid : OpcodeHandler
     // Creates FieldDisplayNodes for the subtype data
     //
     // parent:    The parent FDN where data should be displayed
+    // data:      The application payload
     ///////////////////////////////////////////////////////////////////////////////////////////////
-    private void Describe_Z2C_10(FieldDisplayNode parent)
+    private void Describe_Z2C_10(FieldDisplayNode parent, ReadOnlySpan<byte> data)
     {
         CollectionHandle Z2C_10_Collection = _registry.GetCollectionHandle(_patchLevel, "Raid_Z2C_10");
         SlotId name_Slot = _registry.IndexOfField(Z2C_10_Collection, "Name");
         SlotId unknown1_Slot = _registry.IndexOfField(Z2C_10_Collection, "Unknown1");
         SlotId unknown2_Slot = _registry.IndexOfField(Z2C_10_Collection, "Unknown2");
 
-        string name = FieldNodes.AddStringNode(_extractor, name_Slot, "Name", parent);
+        string name = FieldNodes.AddStringNode(_extractor, name_Slot, data, "Name", parent);
         FieldNodes.AddUIntNode(_extractor, unknown1_Slot, "Unknown 1", parent, "X");
         FieldNodes.AddUIntNode(_extractor, unknown2_Slot, "Unknown 2", parent, "X");
 
@@ -1089,15 +1117,16 @@ public class HandleRaid : OpcodeHandler
     // Creates FieldDisplayNodes for the subtype data
     //
     // parent:    The parent FDN where data should be displayed
+    // data:      The application payload
     ///////////////////////////////////////////////////////////////////////////////////////////////
-    private void Describe_Z2C_11(FieldDisplayNode parent)
+    private void Describe_Z2C_11(FieldDisplayNode parent, ReadOnlySpan<byte> data)
     {
         CollectionHandle Z2C_11_Collection = _registry.GetCollectionHandle(_patchLevel, "Raid_Z2C_11");
         SlotId name_Slot = _registry.IndexOfField(Z2C_11_Collection, "Name");
         SlotId characterId_Slot = _registry.IndexOfField(Z2C_11_Collection, "CharacterId");
         SlotId unknown1_Slot = _registry.IndexOfField(Z2C_11_Collection, "Unknown1");
 
-        FieldNodes.AddStringNode(_extractor, name_Slot, "Locker", parent);
+        FieldNodes.AddStringNode(_extractor, name_Slot, data, "Locker", parent);
         FieldNodes.AddUIntNode(_extractor, characterId_Slot, "ID", parent, "X");
         FieldNodes.AddUIntNode(_extractor, unknown1_Slot, "Unknown 1", parent, "X");
     }
@@ -1108,15 +1137,16 @@ public class HandleRaid : OpcodeHandler
     // Creates FieldDisplayNodes for the subtype data
     //
     // parent:    The parent FDN where data should be displayed
+    // data:      The application payload
     ///////////////////////////////////////////////////////////////////////////////////////////////
-    private void Describe_Z2C_12(FieldDisplayNode parent)
+    private void Describe_Z2C_12(FieldDisplayNode parent, ReadOnlySpan<byte> data)
     {
         CollectionHandle Z2C_12_Collection = _registry.GetCollectionHandle(_patchLevel, "Raid_Z2C_12");
         SlotId name_Slot = _registry.IndexOfField(Z2C_12_Collection, "Name");
         SlotId characterId_Slot = _registry.IndexOfField(Z2C_12_Collection, "CharacterId");
         SlotId unknown1_Slot = _registry.IndexOfField(Z2C_12_Collection, "Unknown1");
 
-        FieldNodes.AddStringNode(_extractor, name_Slot, "Unlocker", parent);
+        FieldNodes.AddStringNode(_extractor, name_Slot, data, "Unlocker", parent);
         FieldNodes.AddUIntNode(_extractor, characterId_Slot, "ID", parent, "X");
         FieldNodes.AddUIntNode(_extractor, unknown1_Slot, "Unknown 1", parent, "X");
     }
@@ -1127,15 +1157,16 @@ public class HandleRaid : OpcodeHandler
     // Creates FieldDisplayNodes for the subtype data
     //
     // parent:    The parent FDN where data should be displayed
+    // data:      The application payload
     ///////////////////////////////////////////////////////////////////////////////////////////////
-    private void Describe_Z2C_14(FieldDisplayNode parent)
+    private void Describe_Z2C_14(FieldDisplayNode parent, ReadOnlySpan<byte> data)
     {
         CollectionHandle Z2C_14_Collection = _registry.GetCollectionHandle(_patchLevel, "Raid_Z2C_14");
         SlotId name_Slot = _registry.IndexOfField(Z2C_14_Collection, "Character_Name");
         SlotId unknown1_Slot = _registry.IndexOfField(Z2C_14_Collection, "Unknown1");
         SlotId unknown2_Slot = _registry.IndexOfField(Z2C_14_Collection, "Unknown2");
 
-        FieldNodes.AddStringNode(_extractor, name_Slot, "Raid Leader", parent);
+        FieldNodes.AddStringNode(_extractor, name_Slot, data, "Raid Leader", parent);
         FieldNodes.AddUIntNode(_extractor, unknown1_Slot, "Unknown 1", parent, "X");
         FieldNodes.AddUIntNode(_extractor, unknown2_Slot, "Unknown 2", parent, "X");
     }
@@ -1146,15 +1177,16 @@ public class HandleRaid : OpcodeHandler
     // Creates FieldDisplayNodes for the subtype data
     //
     // parent:    The parent FDN where data should be displayed
+    // data:      The application payload
     ///////////////////////////////////////////////////////////////////////////////////////////////
-    private void Describe_Z2C_16(FieldDisplayNode parent)
+    private void Describe_Z2C_16(FieldDisplayNode parent, ReadOnlySpan<byte> data)
     {
         CollectionHandle Z2C_16_Collection = _registry.GetCollectionHandle(_patchLevel, "Raid_Z2C_16");
         SlotId name_Slot = _registry.IndexOfField(Z2C_16_Collection, "Name");
         SlotId unknown1_Slot = _registry.IndexOfField(Z2C_16_Collection, "Unknown1");
         SlotId unknown2_Slot = _registry.IndexOfField(Z2C_16_Collection, "Unknown2");
 
-        FieldNodes.AddStringNode(_extractor, name_Slot, "Raid Leader", parent);
+        FieldNodes.AddStringNode(_extractor, name_Slot, data, "Raid Leader", parent);
         FieldNodes.AddUIntNode(_extractor, unknown1_Slot, "Unknown 1", parent, "X");
         FieldNodes.AddUIntNode(_extractor, unknown2_Slot, "Unknown 2", parent, "X");
     }
@@ -1165,8 +1197,9 @@ public class HandleRaid : OpcodeHandler
     // Creates FieldDisplayNodes for the subtype data
     //
     // parent:    The parent FDN where data should be displayed
+    // data:      The application payload
     ///////////////////////////////////////////////////////////////////////////////////////////////
-    private void Describe_Z2C_18(FieldDisplayNode parent)
+    private void Describe_Z2C_18(FieldDisplayNode parent, ReadOnlySpan<byte> data)
     {
         CollectionHandle Z2C_18_Collection = _registry.GetCollectionHandle(_patchLevel, "Raid_Z2C_18");
         SlotId name_Slot = _registry.IndexOfField(Z2C_18_Collection, "Name");
@@ -1175,7 +1208,7 @@ public class HandleRaid : OpcodeHandler
 
         EQClass classValue = (EQClass)_extractor.GetUIntAt(class_Slot);
 
-        FieldNodes.AddStringNode(_extractor, name_Slot, "Character", parent);
+        FieldNodes.AddStringNode(_extractor, name_Slot, data, "Character", parent);
         FieldNodes.AddLabeledNode(_extractor, class_Slot, "Class: " + classValue.ToDisplayString() + " (0x" +
             classValue.ToString("X") + ")", parent);
         FieldNodes.AddUIntNode(_extractor, level_Slot, "Level", parent, "D");
@@ -1187,18 +1220,40 @@ public class HandleRaid : OpcodeHandler
     // Creates FieldDisplayNodes for the subtype data
     //
     // parent:    The parent FDN where data should be displayed
+    // data:      The application payload
     ///////////////////////////////////////////////////////////////////////////////////////////////
-    private void Describe_Z2C_1E(FieldDisplayNode parent)
+    private void Describe_Z2C_1E(FieldDisplayNode parent, ReadOnlySpan<byte> data)
     {
         CollectionHandle Z2C_1E_Collection = _registry.GetCollectionHandle(_patchLevel, "Raid_Z2C_1E");
         SlotId name_Slot = _registry.IndexOfField(Z2C_1E_Collection, "New_Leader");
         SlotId unknown1_Slot = _registry.IndexOfField(Z2C_1E_Collection, "Unknown1");
 
-        string name = FieldNodes.AddStringNode(_extractor, name_Slot, "New Leader", parent);
+        string name = FieldNodes.AddStringNode(_extractor, name_Slot, data, "New Leader", parent);
         FieldNodes.AddUIntNode(_extractor, unknown1_Slot, "Unknown 1", parent, "X");
 
         parent.Text = OpcodeName + " (" + name + " is new raid leader)";
     }
+
+    ///////////////////////////////////////////////////////////////////////////////////////////////
+    // SubtypeHandler
+    //
+    // A method that acts on one OP_Raid_General subtype's data.
+    //
+    // raidId:    The raid id from the message header.
+    // data:      The application payload.
+    // metadata:  Packet metadata (timestamp, source/dest).
+    ///////////////////////////////////////////////////////////////////////////////////////////////
+    private delegate void SubtypeHandler(RaidId raidId, ReadOnlySpan<byte> data, PacketMetadata metadata);
+
+    ///////////////////////////////////////////////////////////////////////////////////////////////
+    // SubtypeDescriber
+    //
+    // A method that adds one OP_Raid_General subtype's fields to a display node.
+    //
+    // parent:  The display node that receives the subtype's fields.
+    // data:    The application payload.
+    ///////////////////////////////////////////////////////////////////////////////////////////////
+    private delegate void SubtypeDescriber(FieldDisplayNode parent, ReadOnlySpan<byte> data);
 
     ///////////////////////////////////////////////////////////////////////////////////////////////
     // SubtypeEntry
@@ -1210,8 +1265,8 @@ public class HandleRaid : OpcodeHandler
     private class SubtypeEntry
     {
         public readonly SlotId GateSlot;
-        public readonly Action<RaidId, PacketMetadata> Handle;
-        public readonly Action<FieldDisplayNode> Describe;
+        public readonly SubtypeHandler Handle;
+        public readonly SubtypeDescriber Describe;
 
         ///////////////////////////////////////////////////////////////////////////////////////////
         // SubtypeEntry (constructor)
@@ -1219,11 +1274,12 @@ public class HandleRaid : OpcodeHandler
         // Holds the gate slot and the two methods for one subtype.
         //
         // gateSlot:  The slot of the gate that selects the subtype's collection.
-        // handle:    The method that acts on the subtype's data, given the header's raid id and the
-        //            packet metadata.
-        // describe:  The method that adds the subtype's fields to the given display node.
+        // handle:    The method that acts on the subtype's data, given the header's raid id, the
+        //            payload, and the packet metadata.
+        // describe:  The method that adds the subtype's fields to the given display node, given
+        //            the payload.
         ///////////////////////////////////////////////////////////////////////////////////////////
-        public SubtypeEntry(SlotId gateSlot, Action<RaidId, PacketMetadata> handle, Action<FieldDisplayNode> describe)
+        public SubtypeEntry(SlotId gateSlot, SubtypeHandler handle, SubtypeDescriber describe)
         {
             GateSlot = gateSlot;
             Handle = handle;

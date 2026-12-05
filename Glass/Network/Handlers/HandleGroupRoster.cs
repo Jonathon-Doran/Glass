@@ -237,7 +237,7 @@ public class HandleGroupRoster : OpcodeHandler
 
             groupId = FieldNodes.AddUIntNode(_extractor, _groupId_Slot, "Group", root);
 
-            string leader = _extractor.GetStringAt(_leaderName_Slot);
+            string leader = _extractor.GetStringAt(_leaderName_Slot, data);
             if (leader.Length == 0)
             {
                 leader = "None";
@@ -257,7 +257,7 @@ public class HandleGroupRoster : OpcodeHandler
                     _extractor.EnterGate(Roster_Entries_Gate, bagIndex);
                     membersSeen++;
 
-                    string name = _extractor.GetStringAt(_entryName_Slot);
+                    string name = _extractor.GetStringAt(_entryName_Slot, data);
                     FieldDisplayNode memberNode = new FieldDisplayNode(name);
                     rosterEntries.AddChild(memberNode);
                     if (name.Length == 0)

@@ -1489,11 +1489,12 @@ public class PatchData
     ///////////////////////////////////////////////////////////////////////////////////////////
     // GetArenaCapacity
     //
-    // Returns the recommended arena capacity in bytes for a bag for the given collection.
+    // Returns the arena bytes a bag for the given collection needs that do not depend on the
+    // payload: field names with terminators, 64-bit values, and declared-size fields.
     //
     // index:  The collection to query.
     //
-    // Returns:  The collection's recommended arena capacity.
+    // Returns:  The collection's payload-independent arena bytes.
     ///////////////////////////////////////////////////////////////////////////////////////////
     public uint GetArenaCapacity(CollectionIndex index)
     {

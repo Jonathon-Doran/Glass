@@ -16,8 +16,9 @@ public enum FieldType : byte
     UInt64 = 4,
     Float = 5,
     Double = 6,
-    AsciiString = 7,
-    Gate = 8,
-    Blob = 9,
-    UIntArray = 10
+    Gate = 7,
+    Blob = 8,
+    UIntArray = 9,
+    NullTerminatedString = 10,
+    LengthPrefixedString = 11
 }

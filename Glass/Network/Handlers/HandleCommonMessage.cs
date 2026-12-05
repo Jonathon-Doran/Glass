@@ -98,9 +98,9 @@ public class HandleCommonMessage : OpcodeHandler
                 return;
             }
 
-            sender = _extractor.GetStringAt(_senderIdSlot);
+            sender = _extractor.GetStringAt(_senderIdSlot, data);
             channel = _extractor.GetUIntAt(_channelIdSlot);
-            message = _extractor.GetStringAt(_messageIdSlot);
+            message = _extractor.GetStringAt(_messageIdSlot, data);
         }
         finally
         {
@@ -130,9 +130,9 @@ public class HandleCommonMessage : OpcodeHandler
             GateHandle rootGate = _extractor.Extract(_top_level_gate, data);
 
             uint channel = _extractor.GetUIntAt(_channelIdSlot);
-            string message = _extractor.GetStringAt(_messageIdSlot);
+            string message = _extractor.GetStringAt(_messageIdSlot, data);
 
-            FieldNodes.AddStringNode(_extractor, _senderIdSlot, "Sender", root);
+            FieldNodes.AddStringNode(_extractor, _senderIdSlot, data, "Sender", root);
             FieldNodes.AddLabeledNode(_extractor, _channelIdSlot, "Channel: " + GetChannelName(channel), root);
 
             FieldDisplayNode messageNode = new FieldDisplayNode("message = " + message);

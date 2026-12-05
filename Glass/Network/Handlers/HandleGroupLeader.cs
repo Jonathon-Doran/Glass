@@ -93,7 +93,7 @@ public class HandleGroupLeader : OpcodeHandler
             }
 
             GroupId groupId = (GroupId)_extractor.GetUIntAt(_groupId_Slot);
-            string leaderName = _extractor.GetStringAt(_leaderName_Slot);
+            string leaderName = _extractor.GetStringAt(_leaderName_Slot, data);
 
             if (CharacterRepository.Instance.TryGetCharacterIdByName(leaderName, out CharacterId leaderId) == false)
             {
@@ -158,7 +158,7 @@ public class HandleGroupLeader : OpcodeHandler
             }
 
             groupId = FieldNodes.AddUIntNode(_extractor, _groupId_Slot, "Group ID", root, "X4");
-            leaderName = FieldNodes.AddStringNode(_extractor, _leaderName_Slot, "Name", root);
+            leaderName = FieldNodes.AddStringNode(_extractor, _leaderName_Slot, data, "Name", root);
         }
         finally
         {

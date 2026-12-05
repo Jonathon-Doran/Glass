@@ -28,9 +28,11 @@ public struct BagWalker
     //
     // Advances past any Empty slots and returns the next filled slot as a
     // FieldBinding.  Returns null when there are no more filled slots.
+    //
+    // payload:  The payload the bag was extracted from.
     ///////////////////////////////////////////////////////////////////////////////////////////
-    public FieldBinding? Next()
+    public FieldBinding? Next(ReadOnlySpan<byte> payload)
     {
-        return _bag.NextAfter(ref _position);
+        return _bag.NextAfter(ref _position, payload);
     }
 }
