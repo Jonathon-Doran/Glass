@@ -55,14 +55,15 @@ public class HealingCoordinator
     //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
     // RegisterWard
     //
-    // Makes an entity a ward, creating its WardWatch.  An entity already registered keeps its existing WardWatch.  An
-    // EntityId of None is rejected.
+    // Makes an entity a ward, creating its WardWatch and recording it in the fight log.  An entity already registered
+    // keeps its existing WardWatch.  An EntityId of None is rejected.
     //
     // ward:  The EntityId of the entity to watch.
+    // time:  The time of the packet that made the entity a ward.
     //
     // Returns the ward's WardWatch, or null when the EntityId is None.
     //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-    public WardWatch? RegisterWard(EntityId ward)
+    public WardWatch? RegisterWard(EntityId ward, DateTime time)
     {
         if (ward.Exists == false)
         {
@@ -104,6 +105,7 @@ public class HealingCoordinator
 
         DebugLog.Write(LogChannel.Healing, "HealingCoordinator.RegisterWard: ward " + ward + " registered.",
             defaultLoglevel);
+        _fightLog.RecordWard(ward, time);
         return created;
     }
 

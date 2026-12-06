@@ -409,7 +409,7 @@ public class HandleZoneEntry_Z2C : OpcodeHandler
                 CompanionRepository.Instance.Adopt(companion, owner);
                 if (IsDestination(companion, metadata))
                 {
-                    RegisterWard(companion);
+                    RegisterWard(companion, metadata.Timestamp);
                 }
                 else
                 {
@@ -445,7 +445,7 @@ public class HandleZoneEntry_Z2C : OpcodeHandler
                 DebugLog.Write(LogChannel.Opcodes, "HandleZoneEntry_Z2C: placed '" + character.Name + "' in zoneId="
                     + zoneId + " spawnId=0x" + spawnId.ToString("X4"), defaultLoglevel);
 
-                RegisterWard(character);
+                RegisterWard(character, metadata.Timestamp);
 
                 List<Companion> adopted = new List<Companion>();
                 uint linked = CompanionRepository.Instance.LinkOwner(character, adopted);
@@ -454,7 +454,7 @@ public class HandleZoneEntry_Z2C : OpcodeHandler
 
                 for (int adoptedIndex = 0; adoptedIndex < adopted.Count; adoptedIndex++)
                 {
-                    RegisterWard(adopted[adoptedIndex]);
+                    RegisterWard(adopted[adoptedIndex], metadata.Timestamp);
                 }
             }
             else if (zoneEntryCount > 2)
@@ -613,8 +613,9 @@ public class HandleZoneEntry_Z2C : OpcodeHandler
     // entity that is already a ward keeps its existing watch.
     //
     // entity:  The entity to register.
+    // time:    The time of the packet that carried the entity's zone entry.
     ///////////////////////////////////////////////////////////////////////////////////////////////
-    private void RegisterWard(Entity entity)
+    private void RegisterWard(Entity entity, DateTime time)
     {
         EntityType entityType = entity.EntityId.Type;
 
@@ -636,7 +637,7 @@ public class HandleZoneEntry_Z2C : OpcodeHandler
                 }
         }
 
-        WardWatch? watch = HealingCoordinator.Instance.RegisterWard(entity.EntityId);
+        WardWatch? watch = HealingCoordinator.Instance.RegisterWard(entity.EntityId, time);
         if (watch == null)
         {
             DebugLog.Write(LogChannel.Healing, "HandleZoneEntry_Z2C.RegisterWard: '" + entity.Name

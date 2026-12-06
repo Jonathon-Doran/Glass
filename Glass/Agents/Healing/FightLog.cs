@@ -58,6 +58,60 @@ public class FightLog
         DebugLog.Write(LogChannel.DataLogging, "COLUMNS, FIGHT_END, fight, time", LogLevel.Info);
     }
 
+    ///////////////////////////////////////////////////////////////////////////////////////////////
+    // RecordWard
+    //
+    // Writes the WARD line for a ward the first time the ward is recorded.  A character's line
+    // carries its class, level and maximum HP.  A companion's line carries its class and level,
+    // with a maximum HP of 0 because a companion's maximum HP is not known.
+    //
+    // ward:  The EntityId of the ward.
+    // time:  The time of the packet that made the entity a ward.
+    ///////////////////////////////////////////////////////////////////////////////////////////////
+    public void RecordWard(EntityId ward, DateTime time)
+    {
+        if (DataLogFights == false)
+        {
+            return;
+        }
+
+        if (_wardsWritten.Contains(ward) == true)
+        {
+            DebugLog.Write(LogChannel.Healing, "FightLog.RecordWard: ward " + ward + " already written", defaultLoglevel);
+            return;
+        }
+
+        Entity? entity = EntityRepository.Instance.Lookup(ward);
+        if (entity == null)
+        {
+            DebugLog.Write(LogChannel.Healing, "FightLog.RecordWard: ward " + ward + " has no entity; not written", LogLevel.Warn);
+            return;
+        }
+
+        string details;
+        Character? character = entity as Character;
+        Companion? companion = entity as Companion;
+        if (character != null)
+        {
+            details = character.Class + ", " + character.Level + ", " + character.MaxHP;
+        }
+        else if (companion != null)
+        {
+            details = (EQClass)companion.Class + ", " + companion.Level + ", 0";
+        }
+        else
+        {
+            DebugLog.Write(LogChannel.Healing, "FightLog.RecordWard: ward " + ward + " is neither a character nor a companion; not written",
+                LogLevel.Warn);
+            return;
+        }
+
+        _wardsWritten.Add(ward);
+        DebugLog.Write(LogChannel.DataLogging, "WARD, " + time.ToString(TimeFormat) + ", " + ward + ", " + entity.Name + ", "
+            + details, LogLevel.Info);
+        DebugLog.Write(LogChannel.Healing, "FightLog.RecordWard: ward " + ward + " '" + entity.Name + "' written", defaultLoglevel);
+    }
+
     //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
     // RecordDamage
     //
@@ -147,18 +201,17 @@ public class FightLog
             + attacker + " added, " + _opponentsAlive + " alive.", defaultLoglevel);
     }
 
-    //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+    ///////////////////////////////////////////////////////////////////////////////////////////////
     // RecordHp
     //
-    // Records one HP sample of a ward.  The first sample of a ward writes its WARD line, with its name, class, level and
-    // max HP; class and level are left empty when the ward is neither a character nor a companion, and level is left
-    // empty when a character's level is not known.  Every sample taken while a fight is open writes an HP line.
+    // Writes an HP line for a ward while a fight is open.  A sample whose current HP equals the
+    // ward's previous sample is not written.
     //
     // ward:       The EntityId of the ward.
     // currentHp:  The ward's current HP.
-    // maxHp:      The ward's max HP, including worn bonuses.
+    // maxHp:      The ward's maximum HP.
     // time:       The time of the packet that carried the HP.
-    //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+    ///////////////////////////////////////////////////////////////////////////////////////////////
     public void RecordHp(EntityId ward, long currentHp, long maxHp, DateTime time)
     {
         if (DataLogFights == false)
@@ -166,56 +219,18 @@ public class FightLog
             return;
         }
 
-        if (_wardsWritten.Contains(ward) == false)
-        {
-            _wardsWritten.Add(ward);
-
-            string name = string.Empty;
-            string wardClass = string.Empty;
-            string level = string.Empty;
-
-            Entity? entity = EntityRepository.Instance.Lookup(ward);
-            if (entity == null)
-            {
-                DebugLog.Write(LogChannel.Healing, "FightLog.RecordHp: ward " + ward
-                    + " not found, WARD line written without name, class or level.", LogLevel.Warn);
-            }
-            else
-            {
-                name = entity.Name;
-                if (entity is Character character)
-                {
-                    wardClass = character.Class.ToString();
-                    level = character.Level.HasValue ? character.Level.Value.ToString() : string.Empty;
-                }
-                else if (entity is Companion companion)
-                {
-                    wardClass = ((EQClass)companion.Class).ToString();
-                    level = companion.Level.ToString();
-                }
-                else
-                {
-                    DebugLog.Write(LogChannel.Healing, "FightLog.RecordHp: ward '" + name + "' " + ward
-                        + " is neither a character nor a companion, WARD line written without class or level.",
-                        LogLevel.Warn);
-                }
-            }
-
-            DebugLog.Write(LogChannel.DataLogging, "WARD, " + time.ToString(TimeFormat) + ", " + ward + ", " + name + ", "
-                + wardClass + ", " + level + ", " + maxHp, LogLevel.Info);
-            DebugLog.Write(LogChannel.Healing, "FightLog.RecordHp: WARD line written for '" + name + "' " + ward + ".",
-                defaultLoglevel);
-        }
-
         long lastHp;
-        if (_lastHp.TryGetValue(ward, out lastHp) && lastHp == currentHp)
+        if ((_lastHp.TryGetValue(ward, out lastHp) == true) && (lastHp == currentHp))
         {
             return;
         }
+
         _lastHp[ward] = currentHp;
 
         if (_fightOpen == false)
         {
+            DebugLog.Write(LogChannel.Healing, "FightLog.RecordHp: ward " + ward + " hp=" + currentHp
+                + " with no fight open; not written", defaultLoglevel);
             return;
         }
 
