@@ -245,6 +245,28 @@ public class MobRepository
     }
 
     //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+    // TryGetTypeByMobId
+    //
+    // Looks up the cached MobType record with the given MobId.  Only the cache is searched; the database is not read.
+    //
+    // mobId:    The MobId of the type.
+    // mobType:  Receives the record if found, null otherwise.
+    //
+    // Returns true if the record is cached, false otherwise.
+    //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+    public bool TryGetTypeByMobId(MobId mobId, [NotNullWhen(true)] out MobType? mobType)
+    {
+        if (_typesById.TryGetValue(mobId, out mobType))
+        {
+            return true;
+        }
+
+        DebugLog.Write(LogChannel.Database, "MobRepository.TryGetTypeByMobId: mobId=" + mobId + " not cached.",
+            defaultLoglevel);
+        return false;
+    }
+
+    //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
     // IsMountName
     //
     // Reports whether a spawn or mob type name is a mount's.  Mounts carry no owner field, so the name is the only

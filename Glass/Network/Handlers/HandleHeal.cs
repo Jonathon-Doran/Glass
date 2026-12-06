@@ -1,9 +1,11 @@
-﻿using Glass.Core;
+﻿using Glass.Agents.Healing;
+using Glass.Core;
 using Glass.Core.Logging;
 using Glass.Data.Reference;
 using Glass.Data.Repositories;
 using Glass.Network.Protocol;
 using Glass.Network.Protocol.Fields;
+using Glass.World;
 
 namespace Glass.Network.Handlers;
 
@@ -22,7 +24,7 @@ public class HandleHeal : OpcodeHandler
     private readonly SlotId _caster_Slot;
     private readonly SlotId _spellId_Slot;
     private readonly SlotId _amountHealed_Slot;
-    private readonly SlotId _unknown1_Slot;
+    private readonly SlotId _adjustedHealAmt_Slot;
     private readonly SlotId _unknown2_Slot;
 
 
@@ -56,7 +58,7 @@ public class HandleHeal : OpcodeHandler
         _caster_Slot = _registry.IndexOfField(_collectionHandle, "Caster");
         _spellId_Slot = _registry.IndexOfField(_collectionHandle, "Spell_ID");
         _amountHealed_Slot = _registry.IndexOfField(_collectionHandle, "Amount_Healed");
-        _unknown1_Slot = _registry.IndexOfField(_collectionHandle, "Unknown_1");
+        _adjustedHealAmt_Slot = _registry.IndexOfField(_collectionHandle, "Unknown_1");
         _unknown2_Slot = _registry.IndexOfField(_collectionHandle, "Unknown_2");
     }
 
@@ -81,26 +83,67 @@ public class HandleHeal : OpcodeHandler
     ///////////////////////////////////////////////////////////////////////////////////////////////
     // HandleZoneToClient
     //
-    // Processes zone-to-client traffic
+    // Reads a heal message and passes the target, caster, spell, amount healed, the two unknown
+    // fields and the time to the healing coordinator.  Only a message whose destination is the
+    // target, or the target's owner for a companion, is processed; a target with no entity is
+    // ignored.  The caster is passed as its EntityId, which is None when the caster has no entity.
     //
     // data:      The application payload
     // metadata:  Packet metadata (timestamp, source/dest)
     ///////////////////////////////////////////////////////////////////////////////////////////////
     private void HandleZoneToClient(ReadOnlySpan<byte> data, PacketMetadata metadata)
     {
+        EntityId target = EntityId.None;
+        EntityId caster = EntityId.None;
+        SpellId spellId;
+        uint amountHealed;
+        uint adjustedAmtHealed;
+        uint unknown2;
+
         try
         {
             GateHandle rootGate = _extractor.Extract(_top_level_gate, data);
             if (!rootGate.Exists)
             {
-                DebugLog.Write(LogChannel.Opcodes, "HandleHeal:  No RootGate", LogLevel.Error);
+                DebugLog.Write(LogChannel.Opcodes, "HandleHeal.HandleZoneToClient: no root gate", LogLevel.Error);
                 return;
             }
+
+            SpawnId targetId = (SpawnId)_extractor.GetUIntAt(_target_Slot);
+            SpawnId casterId = (SpawnId)_extractor.GetUIntAt(_caster_Slot);
+            spellId = (SpellId)_extractor.GetUIntAt(_spellId_Slot);
+            amountHealed = _extractor.GetUIntAt(_amountHealed_Slot);
+            adjustedAmtHealed = _extractor.GetUIntAt(_adjustedHealAmt_Slot);
+            unknown2 = _extractor.GetUIntAt(_unknown2_Slot);
+
+            if (metadata.Session == null)
+            {
+                DebugLog.Write(LogChannel.Opcodes, "HandleHeal.HandleZoneToClient: no session for target 0x"
+                    + targetId.Value.ToString("X4") + "; not passed", LogLevel.Warn);
+                return;
+            }
+
+            ZoneId zoneId = metadata.Session.ZoneId;
+            Entity? targetEntity = ZoneRepository.Instance.LookupEntity(zoneId, targetId);
+            if (targetEntity == null || IsDestination(targetEntity, metadata) == false)
+            {
+                return;
+            }
+
+            target = targetEntity.EntityId;
+            caster = ZoneRepository.Instance.ResolveEntityId(zoneId, casterId);
+
+            DebugLog.Write(LogChannel.Opcodes, "HandleHeal.HandleZoneToClient: '" + targetEntity.Name + "' healed by "
+                + ZoneRepository.Instance.LookupSpawnName(zoneId, casterId) + " for " + amountHealed + ", spell "
+                + spellId + ", unknown1 " + adjustedAmtHealed + ", unknown2 " + unknown2, defaultLoglevel);
         }
         finally
         {
             _extractor.Release();
         }
+
+        HealingCoordinator.Instance.OnHeal(target, caster, spellId, adjustedAmtHealed, unknown2,
+            metadata.Timestamp);
     }
 
     ///////////////////////////////////////////////////////////////////////////////////////////////
@@ -144,12 +187,13 @@ public class HandleHeal : OpcodeHandler
 
             FieldNodes.AddLabeledNode(_extractor, _caster_Slot, "Caster: " + casterName + " (" +
                     casterId + ", 0x" + casterId.Value.ToString("X4") + ")", root);
-            amountHealed = FieldNodes.AddUIntNode(_extractor, _amountHealed_Slot, "Amount Healed", root, "D");
+            FieldNodes.AddUIntNode(_extractor, _amountHealed_Slot, "Amount Healed", root, "D");
+            amountHealed = FieldNodes.AddUIntNode(_extractor, _adjustedHealAmt_Slot, "Adjusted Amount", root, "D");
 
             string spellName = SpellCatalog.Instance.LookupSpell(spellId);
             FieldNodes.AddLabeledNode(_extractor, _spellId_Slot, "Spell: " + spellName + " (" +
                 spellId + ", 0x" + spellId.Value.ToString("X4") + ")", root);
-            FieldNodes.AddUIntNode(_extractor, _unknown1_Slot, "Unknown 1", root, "?");
+
             FieldNodes.AddUIntNode(_extractor, _unknown2_Slot, "Unknown 2", root, "?");
         }
         finally

@@ -77,9 +77,11 @@ public partial class SpellBrowser : Window
     ///////////////////////////////////////////////////////////////////////////////////////////
     // PopulateClassCombo
     //
-    // Fills the class filter combo with every EQClass in enum order, using the class
-    // display names, preceded by an "(any)" entry that is selected initially.  Each class
-    // item's Tag holds the boxed EQClass value; the "(any)" item's Tag is null.
+    // Fills the class filter combo with the player classes (class ids 1 through
+    // SpellRecord.ClassCount) in id order, using the class display names, preceded by an
+    // "(any)" entry that is selected initially.  Spell records hold levels only for these
+    // classes, so the NPC classes are not listed.  Each class item's Tag holds the boxed
+    // EQClass value; the "(any)" item's Tag is null.
     ///////////////////////////////////////////////////////////////////////////////////////////
     private void PopulateClassCombo()
     {
@@ -88,8 +90,9 @@ public partial class SpellBrowser : Window
         anyItem.Tag = null;
         FilterClass.Items.Add(anyItem);
 
-        foreach (EQClass eqClass in Enum.GetValues<EQClass>())
+        for (uint classId = 1; classId <= SpellRecord.ClassCount; classId++)
         {
+            EQClass eqClass = (EQClass)classId;
             ComboBoxItem item = new ComboBoxItem();
             item.Content = eqClass.ToDisplayString();
             item.Tag = eqClass;
@@ -514,14 +517,18 @@ public partial class SpellBrowser : Window
         lines.Add("Target: " + record.TargetType + "   Restriction " + record.CastRestriction);
 
         List<string> classParts = new List<string>();
-        foreach (EQClass eqClass in Enum.GetValues<EQClass>())
+        for (uint classId = 1; classId <= SpellRecord.ClassCount; classId++)
         {
-            byte classLevel = record.ClassLevels[(uint)eqClass - 1];
+            EQClass eqClass = (EQClass)classId;
+            byte classLevel = record.ClassLevels[classId - 1];
             if (classLevel != SpellRecord.LevelUnusable)
             {
                 classParts.Add(eqClass.ToDisplayString() + " " + classLevel);
             }
         }
+
+        DebugLog.Write(LogChannel.InferenceDebug, "SpellBrowser.BuildDetail: spell " + record.Id
+            + " castable by " + classParts.Count + " player class(es)", LogLevel.Trace);
 
         if (classParts.Count > 0)
         {

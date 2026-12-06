@@ -22,7 +22,7 @@ public class HandleDamage : OpcodeHandler
 {
     private readonly CollectionHandle _collectionHandle;
     private readonly GateDefinitionHandle _top_level_gate;
-    private bool DataLogDamage = true;
+    private bool DataLogDamage = false;
 
     private readonly SlotId _targetId_Slot;
     private readonly SlotId _attackerId_Slot;
@@ -154,6 +154,13 @@ public class HandleDamage : OpcodeHandler
                     + metadata.CharacterName + "," + (int)damage + ",0x" + flags.ToString("X2") + "," + spellId
                     + ",0x" + skillId.ToString("X4"), LogLevel.Info);
              }
+
+            if ((flags & 0x10) != 0)
+            {
+                DebugLog.Write(LogChannel.Opcodes, "HandleDamage.HandleZoneToClient: " + attackerName + " on '"
+                    + targetName + "' has flag 0x10 (spell landing), spell " + spellId + "; not passed", LogLevel.Trace);
+                return;
+            }
         }
         finally
         {

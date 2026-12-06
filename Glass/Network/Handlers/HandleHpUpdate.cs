@@ -156,7 +156,8 @@ public class HandleHpUpdate : OpcodeHandler
 
         if (updated != null)
         {
-            HealingCoordinator.Instance.OnHpUpdate(updated.EntityId, updated.CurrentHP, metadata.Timestamp);
+            HealingCoordinator.Instance.OnHpUpdate(updated.EntityId, updated.CurrentHP, (long)updated.MaxHP,
+                metadata.Timestamp);
         }
     }
 

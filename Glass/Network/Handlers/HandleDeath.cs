@@ -1,10 +1,12 @@
-﻿using Glass.Core;
+﻿using Glass.Agents.Healing;
+using Glass.Core;
 using Glass.Core.Logging;
 using Glass.Data.Models;
 using Glass.Data.Reference;
 using Glass.Data.Repositories;
 using Glass.Network.Protocol;
 using Glass.Network.Protocol.Fields;
+using Glass.World;
 using System;
 using System.Buffers.Binary;
 using System.Security.Policy;
@@ -108,6 +110,23 @@ public class HandleDeath : OpcodeHandler
         {
             _extractor.Release();
         }
+
+        if (metadata.Session == null)
+        {
+            DebugLog.Write(LogChannel.Opcodes, "HandleDeath.HandleZoneToClient: no session for spawnId=0x"
+                + spawnId.ToString("X4") + "; death not passed.", LogLevel.Warn);
+            return;
+        }
+
+        EntityId entity = ZoneRepository.Instance.ResolveEntityId(metadata.Session.ZoneId, (SpawnId)spawnId);
+        if (entity.Exists == false)
+        {
+            DebugLog.Write(LogChannel.Opcodes, "HandleDeath.HandleZoneToClient: spawnId=0x" + spawnId.ToString("X4")
+                + " in zoneId=" + metadata.Session.ZoneId + " has no entity; death not passed.", LogLevel.Trace);
+            return;
+        }
+
+        HealingCoordinator.Instance.OnDeath(entity, metadata.Timestamp);
     }
 
     ///////////////////////////////////////////////////////////////////////////////////////////////

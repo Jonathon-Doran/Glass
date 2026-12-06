@@ -559,8 +559,10 @@ public class SpellCatalog
     // Returns every spell matching the given filter.  A name constraint matches as a
     // case-insensitive substring.  An SPA constraint matches if any retained effect slot
     // carries that SPA.  A class constraint matches if the class can cast the spell at
-    // all, tightened by MaximumLevel when present.  A category constraint matches the
-    // primary or either secondary category.
+    // all, tightened by MaximumLevel when present.  A class outside the player class ids
+    // (1 through SpellRecord.ClassCount) has no level data, so it matches nothing and the
+    // result is empty.  A category constraint matches the primary or either secondary
+    // category.
     //
     // filter:   The criteria to apply.
     //
@@ -569,6 +571,18 @@ public class SpellCatalog
     public List<SpellRecord> FindSpells(SpellFilter filter)
     {
         List<SpellRecord> matches = new List<SpellRecord>();
+
+        if (filter.CastableClass != null)
+        {
+            uint classId = (uint)filter.CastableClass.Value;
+            if (classId < 1 || classId > SpellRecord.ClassCount)
+            {
+                DebugLog.Write(LogChannel.Reference, "SpellCatalog.FindSpells: class "
+                    + filter.CastableClass.Value + " (" + classId + ") is not a player class, "
+                    + "no spells matched", LogLevel.Warn);
+                return matches;
+            }
+        }
 
         foreach (SpellRecord record in _spellsById.Values)
         {

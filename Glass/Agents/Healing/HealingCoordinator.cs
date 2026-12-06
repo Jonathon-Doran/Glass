@@ -21,6 +21,7 @@ public class HealingCoordinator
     private readonly object _lock = new object();
     private readonly Dictionary<EntityId, WardWatch> _watchesByWard = new Dictionary<EntityId, WardWatch>();
     private readonly List<long> _crossed = new List<long>();
+    private readonly FightLog _fightLog = new FightLog();
 
     //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
     // Instance
@@ -146,7 +147,7 @@ public class HealingCoordinator
     // currentHp:  The entity's current HP.
     // time:       The time of the packet that carried the HP.
     //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-    public void OnHpUpdate(EntityId entityId, long currentHp, DateTime time)
+    public void OnHpUpdate(EntityId entityId, long currentHp, long maxHp, DateTime time)
     {
         WardWatch? watch;
         lock (_lock)
@@ -157,6 +158,7 @@ public class HealingCoordinator
             }
         }
 
+        _fightLog.RecordHp(entityId, currentHp, maxHp, time);
         uint crossedCount = watch.Sample(currentHp, time, _crossed);
         if (crossedCount > 0)
         {
@@ -203,6 +205,42 @@ public class HealingCoordinator
         }
 
         watch.RecordDamage(attacker, time);
+        _fightLog.RecordDamage(target, attacker, time);
+    }
+
+    //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+    // OnDeath
+    //
+    // Receives the death of an entity and records it in the fight log.
+    //
+    // entity:  The EntityId of the entity that died.
+    // time:    The time of the packet that carried the death.
+    //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+    public void OnDeath(EntityId entity, DateTime time)
+    {
+        DebugLog.Write(LogChannel.Healing, "HealingCoordinator.OnDeath: " + entity + " died.", defaultLoglevel);
+        _fightLog.RecordDeath(entity, time);
+    }
+
+    //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+    // OnHeal
+    //
+    // Receives one heal landing and records it in the fight log.
+    //
+    // target:    The EntityId of the entity healed.
+    // caster:    The EntityId of the caster.
+    // spellId:   The spell that healed.
+    // amount:    The amount healed.
+    // unknown1:  The heal message's first unknown field.
+    // unknown2:  The heal message's second unknown field.
+    // time:      The time of the packet that carried the heal.
+    //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+    public void OnHeal(EntityId target, EntityId caster, SpellId spellId, uint amount, uint unknown2,
+        DateTime time)
+    {
+        DebugLog.Write(LogChannel.Healing, "HealingCoordinator.OnHeal: " + target + " healed by " + caster + " for "
+            + amount + ".", defaultLoglevel);
+        _fightLog.RecordHeal(target, caster, spellId, amount, unknown2, time);
     }
 
     //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
