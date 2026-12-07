@@ -416,6 +416,7 @@ static void OnSessionDisconnected(int argc, char* argv[], PLSOBJECT pThis)
     }
 
     g_KeyManager.RemoveFromAllGroups(sessionName);
+    g_KeyManager.StopExecutor(sessionName);
 
     char notify[128];
     snprintf(notify, sizeof(notify), "session_disconnected %s", sessionName.c_str());

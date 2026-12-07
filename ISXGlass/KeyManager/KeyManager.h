@@ -7,6 +7,7 @@
 #include <thread>
 #include <atomic>
 #include <queue>
+#include <memory>       // for unique_ptr
 #include <condition_variable>
 #include <functional>
 #include <windows.h>
@@ -64,14 +65,28 @@ struct RepeatState
     RepeatState() : commandId(0), groupId(0), intervalMs(0), running(false) {}
 };
 
+// The execution queue and worker thread for one session.  Tasks queued here run in order
+// on this session's own thread, so one session's waits never hold up another session.
+struct SessionExecutor
+{
+    std::queue<std::function<void()>>   queue;
+    std::mutex                          mutex;
+    std::condition_variable             cv;
+    std::atomic<bool>                   running;
+    std::thread                         thread;
+
+    SessionExecutor() : running(false) {}
+};
+
 //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 // KeyManager
 //
 // Owns group membership, command definitions, round-robin state, auto-repeat
-// threads, and the execution queue for the ISXGlass keyboard system.
+// threads, and the per-session execution queues for the ISXGlass keyboard system.
 //
-// All pISInterface->ExecuteCommand calls are routed through a single worker
-// thread to prevent concurrent access to the IS interface.
+// Each session has its own queue and worker thread, so sessions execute in
+// parallel.  Every Inner Space command passes through one mutex, so commands are
+// never passed to Inner Space concurrently.
 //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 class KeyManager
 {
@@ -103,6 +118,9 @@ public:
     // Removes a session from all groups (for example, due to session disconnect)
     void RemoveFromAllGroups(const std::string& sessionName);
 
+    // Stops a session's executor and its thread, discarding anything still queued.
+    void StopExecutor(const std::string& sessionName);
+
     // Declares a command ID, clearing any existing steps.
     void DeclareCommand(CommandID commandId);
 
@@ -127,11 +145,20 @@ private:
     // Enqueues all steps of a command for execution on the given session.
     void EnqueueExecution(const CommandDefinition& cmd, const SessionEntry* session);
 
-    // Worker thread entry point — drains the execution queue.
-    void ExecutionWorker();
+    // Session worker thread entry point: drains one session's execution queue.
+    void SessionWorker(SessionExecutor* executor, std::string sessionName);
+
+    // Returns the session's executor, creating it and starting its thread on first use.
+    SessionExecutor* GetExecutor(const std::string& sessionName);
+
+    // Stops every session's executor and its thread.
+    void StopAllExecutors();
 
     // Returns a randomized human-like delay scaled around the given base value in milliseconds.
     unsigned int HumanDelay(unsigned int baseMs);
+
+    // Passes a command to Inner Space while holding the Inner Space command mutex.
+    void RunISCommand(const char* command);
 
     std::mutex                                           _mutex;
     std::map<GroupID, MemberSet>                         _presentMembers;
@@ -140,13 +167,13 @@ private:
     std::map<CommandID, CommandDefinition>               _commands;
     std::map<std::pair<CommandID, GroupID>, RepeatState> _repeats;
    
-
-    // Execution queue
-    std::queue<std::function<void()>>   _execQueue;
-    std::mutex                          _execMutex;
-    std::condition_variable             _execCV;
+    // Set when an executor is running; executors are created only while set
     std::atomic<bool>                   _execRunning;
-    std::thread                         _execThread;
+
+    // Per-session execution
+    std::map<std::string, std::unique_ptr<SessionExecutor>> _executors;     // indexed by session name, e.g. "is7"
+    std::mutex                          _executorsMutex;     // guards _executors
+    std::mutex                          _isCommandMutex;     // held only around pISInterface->ExecuteCommand
 };
 
 extern KeyManager g_KeyManager;

@@ -5,6 +5,8 @@
 
 KeyManager g_KeyManager;
 
+// Number of leading characters of a character name that {shortname} substitutes.
+static const size_t ShortNameLength = 6;
 
 //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 // KeyManager::Start
@@ -15,7 +17,6 @@ KeyManager g_KeyManager;
 void KeyManager::Start()
 {
     _execRunning = true;
-    _execThread = std::thread(&KeyManager::ExecutionWorker, this);
     Logger::Instance().Write("KeyManager::Start: execution worker thread started.");
 }
 
@@ -481,14 +482,7 @@ void KeyManager::Reset()
         }
     }
 
-    {
-        std::lock_guard<std::mutex> execLock(_execMutex);
-        while (!_execQueue.empty())
-        {
-            _execQueue.pop();
-        }
-        Logger::Instance().Write("KeyManager::Reset: execution queue cleared.");
-    }
+    StopAllExecutors();
 
     std::lock_guard<std::mutex> relock(_mutex);
     _repeats.clear();
@@ -500,39 +494,289 @@ void KeyManager::Reset()
 }
 
 //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-// KeyManager::ExecutionWorker
+// KeyManager::SessionWorker
 //
-// Worker thread that drains the execution queue.
-// Blocks on the condition variable when the queue is empty.
-// Exits cleanly when _execRunning is false and the queue is empty.
+// Thread entry point for one session's executor.  Runs the session's queued tasks in order,
+// waiting while the queue is empty.  Returns once the executor is stopped; tasks still queued
+// at that point are discarded.
+//
+// executor:     The session's executor
+// sessionName:  The session the executor belongs to (e.g. "is7")
 //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-void KeyManager::ExecutionWorker()
+void KeyManager::SessionWorker(SessionExecutor* executor, std::string sessionName)
 {
-    Logger::Instance().Write("KeyManager::ExecutionWorker: started.");
+    Logger::Instance().Write("KeyManager::SessionWorker: started for session=%s.", sessionName.c_str());
 
     while (true)
     {
         std::function<void()> task;
 
         {
-            std::unique_lock<std::mutex> lock(_execMutex);
-            _execCV.wait(lock, [this]()
+            std::unique_lock<std::mutex> lock(executor->mutex);
+            executor->cv.wait(lock, [executor]()
                 {
-                    return (!_execQueue.empty() || !_execRunning);
+                    return (!executor->queue.empty() || !executor->running);
                 });
 
-            if (!_execRunning && _execQueue.empty())
+            if (!executor->running)
             {
-                Logger::Instance().Write("KeyManager::ExecutionWorker: exiting.");
+                size_t discarded = executor->queue.size();
+                std::queue<std::function<void()>> empty;
+                executor->queue.swap(empty);
+                lock.unlock();
+
+                Logger::Instance().Write("KeyManager::SessionWorker: stopped for session=%s, %zu tasks discarded.",
+                    sessionName.c_str(), discarded);
                 return;
             }
 
-            task = std::move(_execQueue.front());
-            _execQueue.pop();
+            task = std::move(executor->queue.front());
+            executor->queue.pop();
         }
 
         task();
     }
+}
+
+//////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+// KeyManager::EnqueueExecution
+//
+// Enqueues all steps of a command on the given session's executor, so they run in order on
+// that session's own thread.
+// Keystroke steps are sent as a single relay press command.
+// Text steps are sent one character at a time with randomized inter-character delays.
+// A step delay is applied after all characters of a step are sent, if delayMs is non-zero;
+// it delays only this session.
+//
+// cmd:         The command definition containing the steps to execute
+// session:     The session to execute on
+//////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+void KeyManager::EnqueueExecution(const CommandDefinition& cmd, const SessionEntry* session)
+{
+    if (cmd.steps.empty())
+    {
+        Logger::Instance().Write("KeyManager::EnqueueExecution: commandId=%u has no steps, skipping session=%s.",
+            cmd.id, session->sessionName.c_str());
+        return;
+    }
+
+    SessionExecutor* executor = GetExecutor(session->sessionName);
+    if (executor == nullptr)
+    {
+        Logger::Instance().Write("KeyManager::EnqueueExecution: commandId=%u no executor for session=%s, skipping.",
+            cmd.id, session->sessionName.c_str());
+        return;
+    }
+
+    for (const auto& pair : cmd.steps)
+    {
+        const CommandStep step = pair.second;
+        const CommandID cmdId = cmd.id;
+
+        if (step.actionType == CommandActionType::Keystroke)
+        {
+            std::lock_guard<std::mutex> lock(executor->mutex);
+            executor->queue.push([this, step, session, cmdId]()
+                {
+                    char command[512] = {};
+                    snprintf(command, sizeof(command), "relay %s \"press %s\"",
+                        session->sessionName.c_str(), step.value.c_str());
+                    RunISCommand(command);
+
+                    if (step.delayMs > 0)
+                    {
+                        std::this_thread::sleep_for(std::chrono::milliseconds(HumanDelay(step.delayMs)));
+                    }
+                });
+        }
+        else if (step.actionType == CommandActionType::KeystrokeHold)
+        {
+            std::lock_guard<std::mutex> lock(executor->mutex);
+            executor->queue.push([this, step, session, cmdId]()
+                {
+                    char command[512] = {};
+                    snprintf(command, sizeof(command), "relay %s \"press -hold %s\"",
+                        session->sessionName.c_str(), step.value.c_str());
+                    RunISCommand(command);
+
+                    if (step.delayMs > 0)
+                    {
+                        std::this_thread::sleep_for(std::chrono::milliseconds(HumanDelay(step.delayMs)));
+                    }
+                });
+        }
+        else if (step.actionType == CommandActionType::KeystrokeRelease)
+        {
+            std::lock_guard<std::mutex> lock(executor->mutex);
+            executor->queue.push([this, step, session, cmdId]()
+                {
+                    char command[512] = {};
+                    snprintf(command, sizeof(command), "relay %s \"press -release %s\"",
+                        session->sessionName.c_str(), step.value.c_str());
+                    RunISCommand(command);
+
+                    if (step.delayMs > 0)
+                    {
+                        std::this_thread::sleep_for(std::chrono::milliseconds(HumanDelay(step.delayMs)));
+                    }
+                });
+        }
+        else
+        {
+            // Text: one task per character with randomized delay
+            std::string substituted = SubstituteVariables(step.value);
+
+            for (char ch : substituted)
+            {
+                std::lock_guard<std::mutex> lock(executor->mutex);
+                const char character = ch;
+                unsigned int delay = HumanDelay(100);
+
+                executor->queue.push([this, character, session, delay]()
+                    {
+                        char command[512] = {};
+                        if (character == ' ')
+                        {
+                            snprintf(command, sizeof(command), "relay %s \"press Space\"",
+                                session->sessionName.c_str());
+                        }
+                        else
+                        {
+                            snprintf(command, sizeof(command), "relay %s \"press %c\"",
+                                session->sessionName.c_str(), character);
+                        }
+                        RunISCommand(command);
+
+                        std::this_thread::sleep_for(std::chrono::milliseconds(delay));
+                    });
+            }
+
+            {
+                std::lock_guard<std::mutex> lock(executor->mutex);
+                executor->queue.push([this, session]()
+                    {
+                        char command[512] = {};
+                        snprintf(command, sizeof(command), "relay %s \"press Enter\"", session->sessionName.c_str());
+                        RunISCommand(command);
+                    });
+            }
+
+            if (step.delayMs > 0)
+            {
+                std::lock_guard<std::mutex> lock(executor->mutex);
+                unsigned int delayMs = step.delayMs;
+                executor->queue.push([delayMs]()
+                    {
+                        std::this_thread::sleep_for(std::chrono::milliseconds(delayMs));
+                    });
+            }
+        }
+    }
+
+    executor->cv.notify_one();
+}
+
+//////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+// KeyManager::GetExecutor
+//
+// Returns the executor for the given session.  On first use the executor is created and its
+// worker thread started.  After shutdown no executor is created.
+//
+// sessionName:  The session to get the executor for (e.g. "is7")
+//
+// Returns:  The session's executor, or nullptr after shutdown
+//////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+SessionExecutor* KeyManager::GetExecutor(const std::string& sessionName)
+{
+    std::lock_guard<std::mutex> lock(_executorsMutex);
+
+    auto it = _executors.find(sessionName);
+    if (it != _executors.end())
+    {
+        return it->second.get();
+    }
+
+    if (!_execRunning)
+    {
+        Logger::Instance().Write("KeyManager::GetExecutor: shut down, no executor created for session=%s.",
+            sessionName.c_str());
+        return nullptr;
+    }
+
+    std::unique_ptr<SessionExecutor> executor = std::make_unique<SessionExecutor>();
+    SessionExecutor* executorPtr = executor.get();
+    executorPtr->running = true;
+    executorPtr->thread = std::thread(&KeyManager::SessionWorker, this, executorPtr, sessionName);
+    _executors[sessionName] = std::move(executor);
+
+    Logger::Instance().Write("KeyManager::GetExecutor: created executor for session=%s, %zu executors.",
+        sessionName.c_str(), _executors.size());
+    return executorPtr;
+}
+
+//////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+// KeyManager::StopExecutor
+//
+// Stops the executor for the given session: removes it from the executor map, signals its
+// worker thread to stop, and waits for the thread to finish.  Tasks still queued are
+// discarded.  A session with no executor is left as it is.
+//
+// sessionName:  The session whose executor to stop (e.g. "is7")
+//////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+void KeyManager::StopExecutor(const std::string& sessionName)
+{
+    std::unique_ptr<SessionExecutor> executor;
+
+    {
+        std::lock_guard<std::mutex> lock(_executorsMutex);
+        auto it = _executors.find(sessionName);
+        if (it == _executors.end())
+        {
+            Logger::Instance().Write("KeyManager::StopExecutor: no executor for session=%s.", sessionName.c_str());
+            return;
+        }
+
+        executor = std::move(it->second);
+        _executors.erase(it);
+    }
+
+    {
+        std::lock_guard<std::mutex> lock(executor->mutex);
+        executor->running = false;
+    }
+    executor->cv.notify_one();
+
+    if (executor->thread.joinable())
+    {
+        executor->thread.join();
+    }
+
+    Logger::Instance().Write("KeyManager::StopExecutor: stopped executor for session=%s.", sessionName.c_str());
+}
+
+//////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+// KeyManager::StopAllExecutors
+//
+// Stops the executor of every session, discarding anything still queued.
+//////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+void KeyManager::StopAllExecutors()
+{
+    std::vector<std::string> sessionNames;
+
+    {
+        std::lock_guard<std::mutex> lock(_executorsMutex);
+        for (const auto& pair : _executors)
+        {
+            sessionNames.push_back(pair.first);
+        }
+    }
+
+    for (const std::string& sessionName : sessionNames)
+    {
+        StopExecutor(sessionName);
+    }
+
+    Logger::Instance().Write("KeyManager::StopAllExecutors: stopped %zu executors.", sessionNames.size());
 }
 
 //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -579,142 +823,17 @@ unsigned int KeyManager::HumanDelay(unsigned int baseMs)
 }
 
 //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-// KeyManager::EnqueueExecution
+// KeyManager::RunISCommand
 //
-// Enqueues all steps of a command for execution on the given session.
-// Keystroke steps are sent as a single relay press command.
-// Text steps are sent one character at a time with randomized inter-character delays.
-// A step delay is applied after all characters of a step are sent, if delayMs is non-zero.
+// Passes a command to Inner Space while holding the Inner Space command mutex, so that no
+// two threads pass commands at the same time.  The mutex is held only for the call.
 //
-// cmd:         The command definition containing the steps to execute
-// sessionName: The session to execute on
+// command:  The Inner Space command text
 //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-void KeyManager::EnqueueExecution(const CommandDefinition& cmd, const SessionEntry* session)
+void KeyManager::RunISCommand(const char* command)
 {
-    if (cmd.steps.empty())
-    {
-        Logger::Instance().Write("KeyManager::EnqueueExecution: commandId=%u has no steps, skipping session=%s.",
-            cmd.id, session->sessionName.c_str());
-        return;
-    }
-
-    Logger::Instance().Write("KeyManager::EnqueueExecution: commandId=%u steps=%zu session=%s.",
-        cmd.id, cmd.steps.size(), session->sessionName.c_str());
-
-
-    for (const auto& pair : cmd.steps)
-    {
-        const CommandStep step = pair.second;
-        const CommandID cmdId = cmd.id;
-
-        if (step.actionType == CommandActionType::Keystroke)
-        {
-            std::lock_guard<std::mutex> lock(_execMutex);
-            _execQueue.push([this, step, session, cmdId]()
-                {
-                    char command[512] = {};
-                    snprintf(command, sizeof(command), "relay %s \"press %s\"",
-                        session -> sessionName.c_str(), step.value.c_str());
-                    Logger::Instance().Write("KeyManager::ExecutionWorker: commandId=%u sequence=%u keystroke: %s",
-                        cmdId, step.sequence, command);
-                    pISInterface->ExecuteCommand(command);
-
-                    if (step.delayMs > 0)
-                    {
-                        std::this_thread::sleep_for(std::chrono::milliseconds(HumanDelay(step.delayMs)));
-                    }
-                });
-        }
-        else if (step.actionType == CommandActionType::KeystrokeHold)
-        {
-            std::lock_guard<std::mutex> lock(_execMutex);
-            _execQueue.push([this, step, session, cmdId]()
-                {
-                    char command[512] = {};
-                    snprintf(command, sizeof(command), "relay %s \"press -hold %s\"",
-                        session->sessionName.c_str(), step.value.c_str());
-                    Logger::Instance().Write("KeyManager::ExecutionWorker: commandId=%u sequence=%u keystroke hold: %s",
-                        cmdId, step.sequence, command);
-                    pISInterface->ExecuteCommand(command);
-                    if (step.delayMs > 0)
-                    {
-                        std::this_thread::sleep_for(std::chrono::milliseconds(HumanDelay(step.delayMs)));
-                    }
-                });
-        }
-        else if (step.actionType == CommandActionType::KeystrokeRelease)
-        {
-            std::lock_guard<std::mutex> lock(_execMutex);
-            _execQueue.push([this, step, session, cmdId]()
-                {
-                    char command[512] = {};
-                    snprintf(command, sizeof(command), "relay %s \"press -release %s\"",
-                        session->sessionName.c_str(), step.value.c_str());
-                    Logger::Instance().Write("KeyManager::ExecutionWorker: commandId=%u sequence=%u keystroke release: %s",
-                        cmdId, step.sequence, command);
-                    pISInterface->ExecuteCommand(command);
-                    if (step.delayMs > 0)
-                    {
-                        std::this_thread::sleep_for(std::chrono::milliseconds(HumanDelay(step.delayMs)));
-                    }
-                });
-        }
-        else
-        {
-            // Text — one task per character with randomized delay
-            Logger::Instance().Write("KeyManager:  before substitution '%s'", step.value);
-            std::string substituted = SubstituteVariables(step.value);
-            Logger::Instance().Write("KeyManager:  after substitution '%s'", substituted);
-
-            for (char ch : substituted)
-            {
-                std::lock_guard<std::mutex> lock(_execMutex);
-                const char character = ch;
-                unsigned int delay = HumanDelay(100);
-
-                _execQueue.push([this, character, session, cmdId, step, delay]()
-                    {
-                        char command[512] = {};
-                        if (character == ' ')
-                        {
-                            snprintf(command, sizeof(command), "relay %s \"press Space\"",
-                                session->sessionName.c_str());
-                        }
-                        else
-                        {
-                            snprintf(command, sizeof(command), "relay %s \"press %c\"",
-                                session->sessionName.c_str(), character);
-                        }
-                        Logger::Instance().Write("KeyManager::ExecutionWorker: '%s'", command);
-                        pISInterface->ExecuteCommand(command);
-
-                        std::this_thread::sleep_for(std::chrono::milliseconds(delay));
-                    });
-            }
-
-            {
-                std::lock_guard<std::mutex> lock(_execMutex);
-                _execQueue.push([this, session, cmdId, step]()
-                    {
-                        char command[512] = {};
-                        snprintf(command, sizeof(command), "relay %s \"press Enter\"", session->sessionName.c_str());
-                        pISInterface->ExecuteCommand(command);
-                    });
-            }
-
-            if (step.delayMs > 0)
-            {
-                std::lock_guard<std::mutex> lock(_execMutex);
-                unsigned int delayMs = step.delayMs;
-                _execQueue.push([delayMs]()
-                    {
-                        std::this_thread::sleep_for(std::chrono::milliseconds(delayMs));
-                    });
-            }
-        }
-    }
-
-    _execCV.notify_one();
+    std::lock_guard<std::mutex> lock(_isCommandMutex);
+    pISInterface->ExecuteCommand(command);
 }
 
 //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -723,7 +842,7 @@ void KeyManager::EnqueueExecution(const CommandDefinition& cmd, const SessionEnt
 // Substitutes template variables in a text step value.
 // Variables are enclosed in braces e.g. {shortname}.
 // Currently supported variables:
-//   {shortname} — the first 4 characters of the active session's character name
+//   {shortname} — the first 'ShortNameLength' characters of the active session's character name
 //
 // value:  The text string containing variables to substitute
 //
@@ -758,7 +877,7 @@ std::string KeyManager::SubstituteVariables(const std::string& value)
             SessionEntry* active = g_SessionManager.GetActiveSession();
             if (active != nullptr)
             {
-                replacement = active->characterName.substr(0, 4);
+                replacement = active->characterName.substr(0, ShortNameLength);
             }
             else
             {
@@ -815,14 +934,9 @@ void KeyManager::Shutdown()
         _repeats.clear();
     }
 
-    // Stop execution worker thread
+    // Stop session executors
     _execRunning = false;
-    _execCV.notify_all();
-
-    if (_execThread.joinable())
-    {
-        _execThread.join();
-    }
+    StopAllExecutors();
 
     Logger::Instance().Write("KeyManager::Shutdown: complete.");
 }

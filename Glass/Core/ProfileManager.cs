@@ -23,7 +23,7 @@ public class ProfileManager
     private readonly HashSet<int> _definedSlots = new();
 
     private const string UcsKeepaliveCommandName = "UCS Keepalive";
-    private const uint UcsKeepaliveIntervalMs = 15000;
+    private const uint UcsKeepaliveIntervalMs = 20000;
     private const int AllGroupTarget = 2;
     private bool _ucsKeepaliveRunning = false;
     private readonly object _ucsKeepaliveLock = new object();
