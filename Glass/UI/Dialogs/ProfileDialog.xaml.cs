@@ -230,12 +230,21 @@ public partial class ProfileDialog : Window
 
         DebugLog.Write(LogChannel.Profiles, "ProfileDialog.PopulateCharacterList: progression=" + progression + ".", LogLevel.Trace);
 
+        AccountGateway accountGateway = new AccountGateway();
+        Dictionary<uint, Account> accountsById = accountGateway.GetAllAccounts().ToDictionary(a => a.AccountId.Value);
+
+        DebugLog.Write(LogChannel.Profiles, "ProfileDialog.PopulateCharacterList: " + accountsById.Count
+            + " accounts read.", LogLevel.Trace);
+
         List<CharacterSelection> selections = allCharacters
             .Where(c => string.IsNullOrEmpty(selectedServer) || c.Server == selectedServer)
             .Where(c => c.Progression == progression)
             .Select(c => new CharacterSelection
             {
                 Character = c,
+                Account = accountsById.TryGetValue((uint)c.AccountId, out Account? account)
+                    ? account
+                    : new Account { AccountId = (AccountId)(uint)c.AccountId },
                 IsSelected = selectedIds.Contains(c.DatabaseId)
             })
             .ToList();
@@ -339,6 +348,46 @@ public partial class ProfileDialog : Window
         ApplyCharacterSort();
     }
 
+    //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+    // CharactersListView_KeyDown
+    //
+    // Escape clears the character row selection.
+    //
+    // sender:  The character list view.
+    // e:       Key event arguments.
+    //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+    private void CharactersListView_KeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Escape)
+        {
+            CharactersListView.SelectedItem = null;
+            e.Handled = true;
+        }
+    }
+
+    //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+    // CharactersListView_SelectionChanged
+    //
+    // Sets the character button's text from the row selection: "Edit Character" while a character row is selected,
+    // "New Character" when none is.
+    //
+    // sender:  The character list view.
+    // e:       Selection changed event arguments.
+    //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+    private void CharactersListView_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (CharactersListView.SelectedItem != null)
+        {
+            NewEditCharacterButton.Content = "Edit Character";
+            DebugLog.Write(LogChannel.Profiles, "ProfileDialog.CharactersListView_SelectionChanged: row selected, button is Edit Character.", LogLevel.Trace);
+        }
+        else
+        {
+            NewEditCharacterButton.Content = "New Character";
+            DebugLog.Write(LogChannel.Profiles, "ProfileDialog.CharactersListView_SelectionChanged: no row selected, button is New Character.", LogLevel.Trace);
+        }
+    }
+
     //////////////////////////////////////////////////////////////////////////////////////////////////////////////
     // CharacterSelection
     //
@@ -348,6 +397,7 @@ public partial class ProfileDialog : Window
     public class CharacterSelection : INotifyPropertyChanged
     {
         public Character Character { get; set; } = null!;
+        public Account Account { get; set; } = new Account();
 
         private bool _isSelected;
         public bool IsSelected
@@ -1122,37 +1172,83 @@ public partial class ProfileDialog : Window
         PopulateCharacterList(_slotAssignments.ToList());
     }
 
-    ///////////////////////////////////////////////////////////////////////////////////////////
+    //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
     // Button_NewCharacter_Click
     //
-    // Handles the New Character button click on the Character Selection tab.
-    // Opens the character creation dialog and refreshes the character list
-    // if a new character was created.
+    // Opens the character dialog.  With a character row selected, the dialog edits that character and the character is
+    // saved; otherwise the dialog creates a character on the selected server and the character is added.  A new or
+    // renamed account from the dialog is stored.  The character list is refreshed afterward.
     //
     // sender:  The button that raised the event.
     // e:       Event arguments.
-    ///////////////////////////////////////////////////////////////////////////////////////////
+    //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
     private void Button_NewCharacter_Click(object sender, RoutedEventArgs e)
     {
-        DebugLog.Write(LogChannel.Profiles, "ProfileDialog.Button_NewCharacter_Click", LogLevel.Trace);
+        CharacterSelection? selection = CharactersListView.SelectedItem as CharacterSelection;
+        NewCharacterDialog dialog;
 
-        string? selectedServer = ServerComboBox.SelectedItem as string;
-        if (string.IsNullOrEmpty(selectedServer))
+        if (selection != null)
         {
-            MessageBox.Show("Please select a server before creating a character.",
-                "No Server Selected", MessageBoxButton.OK, MessageBoxImage.Warning);
+            dialog = new NewCharacterDialog(selection.Character);
+            DebugLog.Write(LogChannel.Profiles, "ProfileDialog.Button_NewCharacter_Click: editing '"
+                + selection.Character.Name + "'.", LogLevel.Trace);
+        }
+        else
+        {
+            string? selectedServer = ServerComboBox.SelectedItem as string;
+            if (string.IsNullOrEmpty(selectedServer))
+            {
+                DebugLog.Write(LogChannel.Profiles, "ProfileDialog.Button_NewCharacter_Click: no server selected.", LogLevel.Trace);
+                MessageBox.Show("Please select a server before creating a character.",
+                    "No Server Selected", MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
+
+            dialog = new NewCharacterDialog(selectedServer);
+            DebugLog.Write(LogChannel.Profiles, "ProfileDialog.Button_NewCharacter_Click: creating a character on '"
+                + selectedServer + "'.", LogLevel.Trace);
+        }
+
+        dialog.Owner = this;
+
+        if (dialog.ShowDialog() != true)
+        {
+            DebugLog.Write(LogChannel.Profiles, "ProfileDialog.Button_NewCharacter_Click: dialog cancelled.", LogLevel.Trace);
             return;
         }
 
-        NewCharacterDialog dialog = new NewCharacterDialog(selectedServer);
-        dialog.Owner = this;
+        AccountGateway accountGateway = new AccountGateway();
 
-        if (dialog.ShowDialog() == true)
+        if (dialog.CreatedAccount != null)
+        {
+            accountGateway.StoreAccount(dialog.CreatedAccount);
+            DebugLog.Write(LogChannel.Profiles, "ProfileDialog.Button_NewCharacter_Click: stored new account "
+                + dialog.CreatedAccount + ".", LogLevel.Trace);
+        }
+        else if (dialog.RenamedAccount != null)
+        {
+            accountGateway.StoreAccount(dialog.RenamedAccount);
+            DebugLog.Write(LogChannel.Profiles, "ProfileDialog.Button_NewCharacter_Click: stored renamed account "
+                + dialog.RenamedAccount + ".", LogLevel.Trace);
+        }
+        else
+        {
+            DebugLog.Write(LogChannel.Profiles, "ProfileDialog.Button_NewCharacter_Click: no account to store.", LogLevel.Trace);
+        }
+
+        if (selection != null)
+        {
+            CharacterRepository.Instance.Save(selection.Character.DatabaseId);
+            DebugLog.Write(LogChannel.Profiles, "ProfileDialog.Button_NewCharacter_Click: saved '"
+                + selection.Character.Name + "', refreshing list.", LogLevel.Trace);
+        }
+        else
         {
             CharacterRepository.Instance.Add(dialog.CreatedCharacter);
-            DebugLog.Write(LogChannel.Profiles, "ProfileDialog.Button_NewCharacter_Click: character added, refreshing list", LogLevel.Trace);
-            PopulateCharacterList(_slotAssignments.ToList());
+            DebugLog.Write(LogChannel.Profiles, "ProfileDialog.Button_NewCharacter_Click: character added, refreshing list.", LogLevel.Trace);
         }
+
+        PopulateCharacterList(_slotAssignments.ToList());
     }
     private void CharacterSlotsListView_DragOver(object sender, DragEventArgs e)
     {

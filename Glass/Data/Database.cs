@@ -556,6 +556,10 @@ public class Database
         {
             ApplyMigration(conn, 78, Migration_078);
         }
+        if (version < 79)
+        {
+            ApplyMigration(conn, 79, Migration_079);
+        }
     }
 
     private int GetSchemaVersion()
@@ -2082,6 +2086,15 @@ public class Database
         ALTER TABLE Characters ADD COLUMN last_observed TEXT;
     ";
 
+    private const string Migration_079 = @"
+        CREATE TABLE IF NOT EXISTS Accounts (
+            account_id      INTEGER PRIMARY KEY,                    -- Glass account number
+            account_name    TEXT NOT NULL DEFAULT ''                -- login name, empty when not recorded
+        );
+
+        INSERT OR IGNORE INTO Accounts (account_id)
+            SELECT DISTINCT account_id FROM Characters;
+    ";
     //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
     private const string Schema = @"

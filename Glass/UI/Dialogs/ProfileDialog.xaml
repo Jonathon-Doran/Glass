@@ -67,12 +67,15 @@
                                   SelectionChanged="SlotAssignmentLayoutComboBox_SelectionChanged"/>
                     </StackPanel>
                     <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" Margin="0,8,0,0">
-                        <Button Content="New Character" Click="Button_NewCharacter_Click" Padding="8,4"/>
+                        <Button x:Name="NewEditCharacterButton" Content="New Character" 
+                                Click="Button_NewCharacter_Click" Padding="8,4"/>
                         <CheckBox x:Name="ProgressionCheckBox" Content="Progression"
                                   VerticalAlignment="Center" Margin="16,0,0,0"
                                   IsChecked="False" Click="ProgressionCheckBox_Click"/>
                     </StackPanel>
                     <ListView x:Name="CharactersListView"
+                              KeyDown="CharactersListView_KeyDown"
+                              SelectionChanged="CharactersListView_SelectionChanged"
                               GridViewColumnHeader.Click="CharactersListView_HeaderClick">
                         <ListView.View>
                             <GridView>
@@ -87,7 +90,7 @@
                                 </GridViewColumn>
                                 <GridViewColumn Header="Name" DisplayMemberBinding="{Binding Character.Name}" Width="150"/>
                                 <GridViewColumn Header="Class" DisplayMemberBinding="{Binding Character.Class}" Width="100"/>
-                                <GridViewColumn Header="Account ID" DisplayMemberBinding="{Binding Character.AccountId}" Width="100"/>
+                                <GridViewColumn Header="Account" DisplayMemberBinding="{Binding Account}" Width="100"/>
                             </GridView>
                         </ListView.View>
                     </ListView>

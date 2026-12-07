@@ -63,6 +63,7 @@ public readonly struct MobTag { }                  // Glass-assigned mob record 
 public readonly struct ZoneTag { }                 // Zone identifier.
 public readonly struct SpawnTag { }                // Server-assigned spawn identifier, meaningful only within one zone
 public readonly struct CharacterTag { }            // Server-assigned persistent character ID
+public readonly struct AccountTag { }              // Glass-assigned account number
 public readonly struct GroupTag { }                // Glass-assigned group identifier, valid for the run only
 public readonly struct RaidTag { }                 // Glass-assigned raid identifier, valid for the run only
 

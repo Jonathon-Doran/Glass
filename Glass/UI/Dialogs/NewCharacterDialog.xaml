@@ -3,7 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:ui="http://schemas.modernwpf.com/2019"
         ui:WindowHelper.UseModernWindowStyle="True"
-        Title="New Character" Height="400" Width="400"
+        Title="New Character" Height="460" Width="400"
         WindowStartupLocation="CenterOwner"
         ResizeMode="NoResize">
     <StackPanel Margin="16">
@@ -13,8 +13,25 @@
         <TextBox x:Name="CharacterServer" IsReadOnly="True" Margin="0,0,0,12"/>
         <TextBlock Text="Class" Margin="0,0,0,4"/>
         <ComboBox x:Name="ClassComboBox" Width="200" HorizontalAlignment="Left" Margin="0,0,0,12"/>
-        <TextBlock Text="Account ID" Margin="0,0,0,4"/>
-        <TextBox x:Name="AccountIdBox" Margin="0,0,0,16"/>
+        <TextBlock Text="Account" Margin="0,0,0,4"/>
+        <StackPanel Orientation="Horizontal" Margin="0,0,0,12">
+            <ComboBox x:Name="AccountComboBox" Width="200" Margin="0,0,8,0"/>
+            <Button x:Name="ButtonNewAccount" Content="New Account" Padding="12,4"/>
+        </StackPanel>
+        <Grid Margin="0,0,0,16">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="100"/>
+                <ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+            </Grid.RowDefinitions>
+            <TextBlock Grid.Row="0" Grid.Column="0" Text="Account ID" Margin="0,0,8,4"/>
+            <TextBox Grid.Row="1" Grid.Column="0" x:Name="AccountIdBox" IsEnabled="False" Margin="0,0,8,0"/>
+            <TextBlock Grid.Row="0" Grid.Column="1" Text="Account Name" Margin="0,0,0,4"/>
+            <TextBox Grid.Row="1" Grid.Column="1" x:Name="AccountNameBox" IsEnabled="False"/>
+        </Grid>
         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
             <Button Content="OK" Click="Button_OK_Click" Padding="16,4" Margin="0,0,8,0"
                     x:Name="ButtonOK" IsEnabled="False"/>
