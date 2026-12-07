@@ -969,13 +969,13 @@ public partial class MainWindow : Window
 
         foreach (var character in characters)
         {
-            DebugLog.Write(LogChannel.General, $"MainWindow.MenuItem_GenerateEQUI_Click: generating for '{character.Name}'.", LogLevel.Trace);
+            DebugLog.Write(LogChannel.Console, $"generating for '{character.Name}.{character.Server}'.", LogLevel.Info);
             eqClientGenerator.Generate(character);
             hotbuttonGenerator.Generate(character);
             uiGenerator.Generate(character);
         }
 
-        DebugLog.Write(LogChannel.General, $"MainWindow.MenuItem_GenerateEQUI_Click: done. {characters.Count} characters processed.", LogLevel.Trace);
+        DebugLog.Write(LogChannel.Console, $"Done. {characters.Count} characters processed.", LogLevel.Info);
     }
 
     ///////////////////////////////////////////////////////////////////////////////////////////

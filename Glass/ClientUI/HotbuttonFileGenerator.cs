@@ -18,6 +18,7 @@ public class HotbuttonFileGenerator
     private const string Channel = "hkspam_00";
     private const string ColorGreen = "14";
     private const string ColorRed = "13";
+    private const string UcsChannel = "hkspam_01";
 
     public static string GetClassAbbreviation(EQClass eqClass)
     {
@@ -32,7 +33,7 @@ public class HotbuttonFileGenerator
         { EQClass.Cleric,       "CLR" },
         { EQClass.Druid,        "DRU" },
         { EQClass.Enchanter,    "ENC" },
-        { EQClass.Magician,         "MAG" },
+        { EQClass.Magician,     "MAG" },
         { EQClass.Monk,         "MNK" },
         { EQClass.Necromancer,  "NEC" },
         { EQClass.Paladin,      "PAL" },
@@ -54,7 +55,7 @@ public class HotbuttonFileGenerator
     public HotbuttonFileGenerator(string outputDirectory)
     {
         _outputDirectory = outputDirectory;
-        DebugLog.Write(LogChannel.Database, $"HotbuttonFileGenerator: outputDirectory='{outputDirectory}'.");
+        DebugLog.Write(LogChannel.Database, $"HotbuttonFileGenerator: outputDirectory='{outputDirectory}'.", LogLevel.Trace);
     }
 
     //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -79,7 +80,7 @@ public class HotbuttonFileGenerator
     //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
     public void Generate(Character character)
     {
-        DebugLog.Write(LogChannel.Database, $"HotbuttonFileGenerator.Generate: character='{character.Name}' class={character.Class}.");
+        DebugLog.Write(LogChannel.Database, $"HotbuttonFileGenerator.Generate: character='{character.Name}' class={character.Class}.", LogLevel.Trace);
 
         string fileName = GetFileName(character);
         string outputPath = Path.Combine(_outputDirectory, fileName);
@@ -91,8 +92,11 @@ public class HotbuttonFileGenerator
         WriteHotButtons3(writer);
         WriteHotButtons4(writer);
         WriteKeyMaps(writer);
+        WriteCombatAbilities(writer, character);
+        WriteHotButtons(writer);
+        WriteCombat(writer);
 
-        DebugLog.Write(LogChannel.Database, $"HotbuttonFileGenerator.Generate: written to '{outputPath}'.");
+        DebugLog.Write(LogChannel.Database, $"HotbuttonFileGenerator.Generate: written to '{outputPath}'.", LogLevel.Trace);
     }
 
     //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -105,7 +109,7 @@ public class HotbuttonFileGenerator
     //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
     private void WriteSocials(StreamWriter writer, Character character)
     {
-        DebugLog.Write(LogChannel.Database, $"HotbuttonFileGenerator.WriteSocials: character='{character.Name}' class={character.Class}.");
+        DebugLog.Write(LogChannel.Database, $"HotbuttonFileGenerator.WriteSocials: character='{character.Name}' class={character.Class}.", LogLevel.Trace);
 
         writer.WriteLine("[Socials]");
 
@@ -442,7 +446,7 @@ public class HotbuttonFileGenerator
             writer.WriteLine($"Page8Button6Color={ColorRed}");
         }
 
-        // 8:7 HarmT — note ISCreator wrote this twice (bug), we write SecMel only
+        // 8:7 HarmT
         writer.WriteLine("Page8Button7Name=HarmT");
         if (character.Class == EQClass.Shadowknight)
         {
@@ -455,17 +459,46 @@ public class HotbuttonFileGenerator
             writer.WriteLine($"Page8Button7Color={ColorRed}");
         }
 
-        writer.WriteLine("Page8Button7Name=SecMel");
+        // 8:8 SecMel
+        writer.WriteLine("Page8Button8Name=SecMel");
         if (character.Class == EQClass.Bard)
         {
-            writer.WriteLine($"Page8Button7Color={ColorGreen}");
-            writer.WriteLine($"Page8Button7Line1=/chat #{Channel} Secondary melody");
-            writer.WriteLine("Page8Button7Line2=/melody 1 2 5 6");
+            writer.WriteLine($"Page8Button8Color={ColorGreen}");
+            writer.WriteLine($"Page8Button8Line1=/chat #{Channel} Secondary melody");
+            writer.WriteLine("Page8Button8Line2=/melody 1 2 5 6");
         }
         else
         {
-            writer.WriteLine($"Page8Button7Color={ColorRed}");
+            writer.WriteLine($"Page8Button8Color={ColorRed}");
         }
+
+        // 2:1 UCS: always active, keeps the UCS channel open
+        writer.WriteLine("Page2Button1Name=UCS");
+        writer.WriteLine($"Page2Button1Color={ColorGreen}");
+        writer.WriteLine($"Page2Button1Line1=/chat #{UcsChannel} UCS keepalive");
+
+        // 10:7 Advl: always active
+        writer.WriteLine("Page10Button7Name=Advl");
+        writer.WriteLine($"Page10Button7Color={ColorGreen}");
+        writer.WriteLine("Page10Button7Line1=/advl");
+    }
+
+    //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+    // WriteHotButtons
+    //
+    // Writes the fixed [HotButtons] section: social macro references for hotbar 1.
+    //
+    // writer:  The stream writer to write to
+    //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+    private void WriteHotButtons(StreamWriter writer)
+    {
+        DebugLog.Write(LogChannel.Database, "HotbuttonFileGenerator.WriteHotButtons: writing hotbar 1 placements.", LogLevel.Trace);
+
+        writer.WriteLine("[HotButtons]");
+        writer.WriteLine("Page1Button1=B0,@-1,0000000000000000,0,Melee Attack,");
+        writer.WriteLine("Page1Button2=B1,@-1,0000000000000000,0,Range Attack,");
+        writer.WriteLine("Page1Button3=J30,@-1,0000000000000000,0,Kick,");
+        writer.WriteLine("Page1Button12=E114,@-1,0000000000000000,0,Advl,");
     }
 
     //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -480,7 +513,7 @@ public class HotbuttonFileGenerator
         writer.WriteLine("Page1Button2=E61,@-1,0000000000000000,0,Nuke,");
         writer.WriteLine("Page1Button3=E62,@-1,0000000000000000,0,Dot,");
         writer.WriteLine("Page1Button4=E63,@-1,0000000000000000,0,Slow,");
-        writer.WriteLine("Page1Button5=E64,@-1,0000000000000000,0,GrpHeal,");
+        writer.WriteLine("Page1Button5=E64,@-1,0000000000000000,0,Debuff,");
         writer.WriteLine("Page1Button6=E65,@-1,0000000000000000,0,Pets,");
         writer.WriteLine("Page1Button7=E66,@-1,0000000000000000,0,FastHeal,");
         writer.WriteLine("Page1Button8=E67,@-1,0000000000000000,0,C Heal,");
@@ -521,10 +554,11 @@ public class HotbuttonFileGenerator
         writer.WriteLine("[HotButtons4]");
         writer.WriteLine("Page1Button1=E84,@-1,0000000000000000,0,Clarity,");
         writer.WriteLine("Page1Button2=E85,@-1,0000000000000000,0,SOW,");
-        writer.WriteLine("Page1Button3=E86,@-1,0000000000000000,0,SecTgt");
+        writer.WriteLine("Page1Button3=E86,@-1,0000000000000000,0,SecTgt,");
         writer.WriteLine("Page1Button4=E87,@-1,0000000000000000,0,Melody,");
         writer.WriteLine("Page1Button5=E88,@-1,0000000000000000,0,FFeed,");
         writer.WriteLine("Page1Button6=E89,@-1,0000000000000000,0,ManaD,");
+        writer.WriteLine("Page1Button12=E12,@-1,0000000000000000,0,UCS,");
     }
 
     //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -620,5 +654,88 @@ public class HotbuttonFileGenerator
         writer.WriteLine("KEYMAPPING_HOT7_10_1=1342177296");
         writer.WriteLine("KEYMAPPING_HOT7_11_1=1342177311");
         writer.WriteLine("KEYMAPPING_HOT7_12_1=1342177300");
+
+        // Movement and window keys: DirectInput scan codes, 0 is unbound
+        writer.WriteLine("KEYMAPPING_AUTORUN_1=69");
+        writer.WriteLine("KEYMAPPING_TOGGLE_BANDOLIER_1=0");
+        writer.WriteLine("KEYMAPPING_DUCK_1=32");
+        writer.WriteLine("KEYMAPPING_BACK_1=208");
+        writer.WriteLine("KEYMAPPING_BACK_2=0");
+        writer.WriteLine("KEYMAPPING_FORWARD_1=200");
+        writer.WriteLine("KEYMAPPING_FORWARD_2=0");
+        writer.WriteLine("KEYMAPPING_LEFT_1=203");
+        writer.WriteLine("KEYMAPPING_RIGHT_1=205");
+        writer.WriteLine("KEYMAPPING_LEFT_2=0");
+        writer.WriteLine("KEYMAPPING_RIGHT_2=0");
+        writer.WriteLine("KEYMAPPING_TOGGLE_INV_BAGS_1=48");
+        writer.WriteLine("KEYMAPPING_SIT_STAND_1=45");
+        writer.WriteLine("KEYMAPPING_CYCLEREPLY_1=0");
+        writer.WriteLine("KEYMAPPING_TOGGLE_FELLOWSHIPWIN_1=0");
+        writer.WriteLine("KEYMAPPING_CMD_TOGGLE_FINDITEM_WND_1=0");
+        writer.WriteLine("KEYMAPPING_SPELLBOOK_1=0");
+    }
+
+    //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+    // WriteCombat
+    //
+    // Writes the fixed [Combat] section with AttackOnAssist set to 0.
+    //
+    // writer:  The stream writer to write to
+    //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+    private void WriteCombat(StreamWriter writer)
+    {
+        DebugLog.Write(LogChannel.Database, "HotbuttonFileGenerator.WriteCombat: writing [Combat].", LogLevel.Trace);
+
+        writer.WriteLine("[Combat]");
+        writer.WriteLine("AttackOnAssist=0");
+    }
+
+    //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+    // WriteCombatAbilities
+    //
+    // Writes the [CombatSkills] and [CombatAbilities] sections.  A warrior with a known level
+    // above 1 gets skills 30, 111, and 10 and combat ability 5225; every other character gets
+    // -1 (empty) in every entry.
+    //
+    // writer:     The stream writer to write to
+    // character:  The character being generated for
+    //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+    private void WriteCombatAbilities(StreamWriter writer, Character character)
+    {
+        string combatSkill1 = "-1";
+        string combatSkill2 = "-1";
+        string combatSkill3 = "-1";
+        string combatAbility1 = "-1";
+        string levelText = character.Level.HasValue ? character.Level.Value.ToString() : "unknown";
+
+        if ((character.Class == EQClass.Warrior) && character.Level.HasValue && (character.Level.Value > 1))
+        {
+            combatSkill1 = "30";
+            combatSkill2 = "111";
+            combatSkill3 = "10";
+            combatAbility1 = "5225";
+            DebugLog.Write(LogChannel.Database, $"HotbuttonFileGenerator.WriteCombatAbilities: '{character.Name}' is a warrior at level {levelText}, writing warrior combat abilities.", LogLevel.Trace);
+        }
+        else
+        {
+            DebugLog.Write(LogChannel.Database, $"HotbuttonFileGenerator.WriteCombatAbilities: '{character.Name}' class={character.Class} level={levelText}, writing empty combat abilities.", LogLevel.Trace);
+        }
+
+        writer.WriteLine("[CombatSkills]");
+        writer.WriteLine($"CombatSkill1={combatSkill1}");
+        writer.WriteLine($"CombatSkill2={combatSkill2}");
+        writer.WriteLine($"CombatSkill3={combatSkill3}");
+        writer.WriteLine("CombatSkill4=-1");
+
+        writer.WriteLine("[CombatAbilities]");
+        writer.WriteLine("Version=2");
+        writer.WriteLine($"CombatAbility1={combatAbility1}");
+        writer.WriteLine("CombatAbility2=-1");
+        writer.WriteLine("CombatAbility3=-1");
+        writer.WriteLine("CombatAbility4=-1");
+        writer.WriteLine("CombatAbility5=-1");
+        writer.WriteLine("CombatAbility6=-1");
+        writer.WriteLine("CombatAbility7=-1");
+        writer.WriteLine("CombatAbility8=-1");
     }
 }
