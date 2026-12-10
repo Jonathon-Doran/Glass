@@ -16,7 +16,7 @@ public class Database
     private readonly string _connectionString;
     public static Database Instance => _instance ?? throw new InvalidOperationException("Database not initialized.");
     public static bool IsInitialized => _instance != null;
-
+    private static bool _worldWritesEnabled = true;
     private Database(string dbPath)
     {
         _connectionString = $"Data Source={dbPath}";
@@ -26,6 +26,33 @@ public class Database
         "Glass", "glass.db");
 
     public SqliteConnection Connect() => new SqliteConnection(_connectionString);
+
+    ///////////////////////////////////////////////////////////////////////////////////////////////
+    // WorldWritesEnabled
+    //
+    // Controls whether repositories and gateways may write world data (characters, items, spells,
+    // mobs and the like).  Patch data is not affected.  Defaults to true.
+    //
+    // Returns:  True when world data writes are allowed.
+    ///////////////////////////////////////////////////////////////////////////////////////////////
+    public static bool WorldWritesEnabled
+    {
+        get
+        {
+            return _worldWritesEnabled;
+        }
+        set
+        {
+            if (_worldWritesEnabled == value)
+            {
+                return;
+            }
+
+            _worldWritesEnabled = value;
+            DebugLog.Write(LogChannel.Database, "Database.WorldWritesEnabled: world data writes "
+                + (value ? "enabled" : "disabled"), LogLevel.Warn);
+        }
+    }
 
     public static void Create(string dbPath)
     {

@@ -224,7 +224,6 @@ public class HealingCoordinator
         _fightLog.RecordDeath(entity, time);
     }
 
-    //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
     // OnHeal
     //
     // Receives one heal landing and records it in the fight log.
@@ -232,17 +231,17 @@ public class HealingCoordinator
     // target:    The EntityId of the entity healed.
     // caster:    The EntityId of the caster.
     // spellId:   The spell that healed.
-    // amount:    The amount healed.
-    // unknown1:  The heal message's first unknown field.
+    // applied:   The hit points actually restored, capped at the target's maximum.
+    // amount:    The spell's full heal amount before the cap.
     // unknown2:  The heal message's second unknown field.
     // time:      The time of the packet that carried the heal.
     //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-    public void OnHeal(EntityId target, EntityId caster, SpellId spellId, uint amount, uint unknown2,
+    public void OnHeal(EntityId target, EntityId caster, SpellId spellId, uint applied, uint amount, uint unknown2,
         DateTime time)
     {
         DebugLog.Write(LogChannel.Healing, "HealingCoordinator.OnHeal: " + target + " healed by " + caster + " for "
-            + amount + ".", defaultLoglevel);
-        _fightLog.RecordHeal(target, caster, spellId, amount, unknown2, time);
+            + applied + " (" + amount + ").", defaultLoglevel);
+        _fightLog.RecordHeal(target, caster, spellId, applied, amount, unknown2, time);
     }
 
     //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

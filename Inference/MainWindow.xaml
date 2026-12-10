@@ -151,6 +151,12 @@
             </StatusBarItem>
             <Separator/>
             <StatusBarItem>
+                <TextBlock x:Name="StatusDatabase" Text="Read-only"
+                           Cursor="Hand"
+                           MouseLeftButtonUp="StatusDatabase_MouseLeftButtonUp"/>
+            </StatusBarItem>
+            <Separator/>
+            <StatusBarItem>
                 <TextBlock x:Name="StatusCapture" Text="Capture: Idle"
                            Cursor="Hand"
                            MouseLeftButtonUp="StatusCapture_MouseLeftButtonUp"/>

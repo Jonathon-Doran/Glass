@@ -23,6 +23,12 @@ public class MobRepository
     private readonly Dictionary<ZoneId, Dictionary<string, MobType>> _typesByZone;
     private readonly Dictionary<ZoneId, Dictionary<SpawnId, Spawn>> _spawnsByZone;
     private readonly Dictionary<EntityId, Spawn> _spawnsByEntityId;
+
+    // Next MobId issued to a type created while world data writes are disabled.  Counts down from the top of the
+    // range so it cannot collide with ids assigned by the database.
+    private uint _nextTemporaryMobId = uint.MaxValue;
+
+
     //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
     // Instance
     //
@@ -63,7 +69,9 @@ public class MobRepository
     // database, which assigns its Id, and is then indexed by id and under its zone by base name.  A record
     // whose zone and base name are already cached is rejected, nothing is written, and the cached record's
     // id is returned.  A record the database refuses is rejected and MobId.None is returned.
-    // A mount is never written: nothing is inserted or cached and MobId.None is returned.
+    // A mount is never written: nothing is inserted or cached and MobId.None is returned.  When world data writes
+    // are disabled, nothing is inserted; the record is given a temporary id from the top of the id range and is
+    // cached as usual.
     //
     // mobType:  The record to create.  Id must be None; ZoneId, BaseName and every other field are set by
     //           the caller.
@@ -94,7 +102,20 @@ public class MobRepository
             return existing.Id;
         }
 
-        MobId mobId = MobTypeGateway.Instance.Insert(mobType);
+        MobId mobId;
+        if (Database.WorldWritesEnabled)
+        {
+            mobId = MobTypeGateway.Instance.Insert(mobType);
+        }
+        else
+        {
+            mobId = new MobId(_nextTemporaryMobId);
+            _nextTemporaryMobId--;
+            mobType.Id = mobId;
+            DebugLog.Write(LogChannel.Database, "MobRepository.Create: world writes disabled, zoneId=" + mobType.ZoneId
+                + " base name '" + mobType.BaseName + "' given temporary id=" + mobId + ".", LogLevel.Trace);
+        }
+
         if (mobId.Exists == false)
         {
             DebugLog.Write(LogChannel.Database, "MobRepository.Create: insert refused for zoneId=" + mobType.ZoneId
@@ -299,15 +320,27 @@ public class MobRepository
     //
     // Persists the given mobs.  Every Spawn found for the given EntityIds is written as a sighting, and every cached
     // MobType referenced by those spawns is written back.  An EntityId with no stored Spawn is skipped.  Mounts are not
-    // written: a mount spawn contributes no sighting and its type is not written back.
+    // written: a mount spawn contributes no sighting and its type is not written back.  A spawn whose type has a
+    // temporary id is not written either, and neither is its type.  When world data writes are disabled, nothing is
+    // written.
     //
     // entityIds:  The EntityIds of the mobs to persist.
     //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
     public void SaveMobs(List<EntityId> entityIds)
     {
+        if (Database.WorldWritesEnabled == false)
+        {
+            DebugLog.Write(LogChannel.Database, "MobRepository.SaveMobs: world writes disabled, "
+                + entityIds.Count + " mobs not saved.", LogLevel.Trace);
+            return;
+        }
+
         List<Spawn> spawns = new List<Spawn>(entityIds.Count);
         uint mountsSkipped = 0;
+        uint temporarySkipped = 0;
         uint missing = 0;
+
+        // Write out each entity in the cache
         for (int idIndex = 0; idIndex < entityIds.Count; idIndex++)
         {
             if (!_spawnsByEntityId.TryGetValue(entityIds[idIndex], out Spawn? candidate))
@@ -324,11 +357,18 @@ public class MobRepository
                 continue;
             }
 
+            if (candidate.MobId.Exists && ((uint)candidate.MobId > _nextTemporaryMobId))
+            {
+                temporarySkipped++;
+                continue;
+            }
+
             spawns.Add(candidate);
         }
 
         DebugLog.Write(LogChannel.Database, "MobRepository.SaveMobs: " + entityIds.Count + " entityIds, skipped "
-            + mountsSkipped + " mount(s) and " + missing + " missing, " + spawns.Count + " spawn(s) to write.",
+            + mountsSkipped + " mount(s), " + temporarySkipped + " with temporary types and " + missing
+            + " missing, " + spawns.Count + " spawn(s) to write.",
             LogLevel.Trace);
 
         if (spawns.Count == 0)

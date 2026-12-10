@@ -58,7 +58,7 @@ public class CharacterRepository
     {
         _characters = new List<Character>();
         _charactersByCharacterId = new Dictionary<CharacterId, Character>();
-        _characterIdsByName = new Dictionary<string, CharacterId>();
+        _characterIdsByName = new Dictionary<string, CharacterId>(StringComparer.OrdinalIgnoreCase);
         _charactersByDatabaseId = new Dictionary<DatabaseId, Character>();
         _charactersByEntityId = new Dictionary<EntityId, Character>();
 
@@ -420,7 +420,8 @@ public class CharacterRepository
     // Save
     //
     // Persists the cached character's full row to the database. The cache is the source of truth;
-    // callers mutate the cached Character reference directly and call Save to persist.
+    // callers mutate the cached Character reference directly and call Save to persist.  When world
+    // data writes are disabled, nothing is written and the cached character is left as is.
     //
     // Called by:
     //   - Profile Editor flows after the user edits a cached character.
@@ -430,6 +431,13 @@ public class CharacterRepository
     //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
     public void Save(DatabaseId databaseId)
     {
+        if (Database.WorldWritesEnabled == false)
+        {
+            DebugLog.Write(LogChannel.Database, "CharacterRepository.Save: world writes disabled, databaseId="
+                + databaseId + " not saved.", defaultLoglevel);
+            return;
+        }
+
         if (!_charactersByDatabaseId.TryGetValue(databaseId, out Character? character))
         {
             DebugLog.Write(LogChannel.Database, $"CharacterRepository.Save: databaseId={databaseId} not in cache, ignoring.", LogLevel.Warn);

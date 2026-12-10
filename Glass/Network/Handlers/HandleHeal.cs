@@ -135,14 +135,14 @@ public class HandleHeal : OpcodeHandler
 
             DebugLog.Write(LogChannel.Opcodes, "HandleHeal.HandleZoneToClient: '" + targetEntity.Name + "' healed by "
                 + ZoneRepository.Instance.LookupSpawnName(zoneId, casterId) + " for " + amountHealed + ", spell "
-                + spellId + ", unknown1 " + adjustedAmtHealed + ", unknown2 " + unknown2, defaultLoglevel);
+                + spellId + ", adjusted amount " + adjustedAmtHealed + ", unknown2 " + unknown2, defaultLoglevel);
         }
         finally
         {
             _extractor.Release();
         }
 
-        HealingCoordinator.Instance.OnHeal(target, caster, spellId, adjustedAmtHealed, unknown2,
+        HealingCoordinator.Instance.OnHeal(target, caster, spellId, amountHealed, adjustedAmtHealed, unknown2,
             metadata.Timestamp);
     }
 

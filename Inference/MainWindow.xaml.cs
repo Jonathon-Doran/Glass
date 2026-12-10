@@ -107,6 +107,7 @@ public partial class MainWindow : Window
         _keyboardOsdHost = new KeyboardOsdHost(device => new KeyboardOsdWindow(device.Type));
 
         OpenDatabase();
+        Glass.Data.Database.WorldWritesEnabled = false;
         ProtocolStackBootstrap.Initialize();
         CharacterRepository.Instance.Load();
 
@@ -755,6 +756,33 @@ public partial class MainWindow : Window
     {
         DebugLog.Write(LogChannel.InferenceDebug, "StatusPatchLevel_MouseLeftButtonUp: opening patch level dialog", LogLevel.Trace);
         MenuItem_OpenPatchLevel_Click(sender, e);
+    }
+
+    ///////////////////////////////////////////////////////////////////////////////////////////
+    // StatusDatabase_MouseLeftButtonUp
+    //
+    // Toggles whether world data may be written to the database, and updates the database
+    // status text to show the new state.
+    //
+    // sender:  The status item that raised the event.
+    // e:       Event arguments.
+    ///////////////////////////////////////////////////////////////////////////////////////////
+    private void StatusDatabase_MouseLeftButtonUp(object sender, System.Windows.Input.MouseButtonEventArgs e)
+    {
+        bool enable = !Glass.Data.Database.WorldWritesEnabled;
+        Glass.Data.Database.WorldWritesEnabled = enable;
+
+        if (enable)
+        {
+            StatusDatabase.Text = "Writable";
+        }
+        else
+        {
+            StatusDatabase.Text = "Read-only";
+        }
+
+        DebugLog.Write(LogChannel.InferenceDebug, "StatusDatabase_MouseLeftButtonUp: status set to '"
+            + StatusDatabase.Text + "'", LogLevel.Trace);
     }
 
     ///////////////////////////////////////////////////////////////////////////////////////////

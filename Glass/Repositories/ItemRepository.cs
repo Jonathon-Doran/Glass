@@ -54,7 +54,8 @@ public class ItemRepository
     // Stores an item definition keyed by its Id.  A record whose Id is None is rejected.  When a record
     // with the same Id is already cached, the cached record is kept and the given record is discarded.
     // Otherwise the record is written to the ItemRecords table, where an existing row with the same id
-    // is kept, and the given record is cached either way.
+    // is kept, and the given record is cached either way.  When world data writes are disabled, the
+    // record is cached but not written.
     //
     // record:  The definition to store.  Its Id must exist.
     //
@@ -77,7 +78,17 @@ public class ItemRepository
             return false;
         }
 
-        bool written = Insert(record);
+        bool written = false;
+        if (Database.WorldWritesEnabled)
+        {
+            written = Insert(record);
+        }
+        else
+        {
+            DebugLog.Write(LogChannel.Inventory, "ItemRepository.Add: world writes disabled, '" + record.Name
+                + "' (" + record.Id + ") not written.", LogLevel.Trace);
+        }
+
         _knownIds.Add(record.Id);
         _recordsById[record.Id] = record;
 

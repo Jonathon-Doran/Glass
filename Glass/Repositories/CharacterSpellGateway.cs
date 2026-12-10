@@ -50,12 +50,19 @@ public class CharacterSpellGateway
     // spellbook and memorized gems, in one transaction.  Every gem slot is written, empty slots included,
     // keyed by its index.  A spell already written for the character is not written twice.  A failure rolls
     // the transaction back and leaves the previous rows in place.  A character with no server character id
-    // is not written.
+    // is not written.  When world data writes are disabled, nothing is written.
     //
     // character:  The character whose spells are written.
     //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
     public void StoreSpells(Character character)
     {
+        if (Database.WorldWritesEnabled == false)
+        {
+            DebugLog.Write(LogChannel.Database, "CharacterSpellGateway.StoreSpells: world writes disabled, spells of '"
+                + character.Name + "' not stored.", LogLevel.Trace);
+            return;
+        }
+
         if (character.CharacterId.Exists == false)
         {
             DebugLog.Write(LogChannel.Database, "CharacterSpellGateway.StoreSpells: '" + character.Name +

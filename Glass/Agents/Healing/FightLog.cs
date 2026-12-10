@@ -54,7 +54,7 @@ public class FightLog
         DebugLog.Write(LogChannel.DataLogging, "COLUMNS, FIGHT_START, fight, time, wardEntityId", LogLevel.Info);
         DebugLog.Write(LogChannel.DataLogging, "COLUMNS, OPPONENT, fight, time, attackerEntityId, name, baseName, level", LogLevel.Info);
         DebugLog.Write(LogChannel.DataLogging, "COLUMNS, HP, fight, time, wardEntityId, currentHp, maxHp", LogLevel.Info);
-        DebugLog.Write(LogChannel.DataLogging, "COLUMNS, HEAL, fight, time, targetEntityId, casterEntityId, spellId, amount, unknown2", LogLevel.Info);
+        DebugLog.Write(LogChannel.DataLogging, "COLUMNS, HEAL, fight, time, targetEntityId, casterEntityId, spellId, applied, amount, unknown2", LogLevel.Info);
         DebugLog.Write(LogChannel.DataLogging, "COLUMNS, FIGHT_END, fight, time", LogLevel.Info);
     }
 
@@ -293,17 +293,19 @@ public class FightLog
     //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
     // RecordHeal
     //
-    // Records one heal landing.  While a fight is open, a HEAL line is written with the target, caster, spell, amount
-    // healed and the two unknown fields of the heal message.  When no fight is open, nothing is written.
+    // Records one heal landing.  While a fight is open, a HEAL line is written with the target, caster, spell, the
+    // amount applied, the uncapped amount and the heal message's unknown field.  When no fight is open, nothing is
+    // written.
     //
     // target:    The EntityId of the entity healed.
     // caster:    The EntityId of the caster.
     // spellId:   The spell that healed.
-    // amount:    The amount healed.
+    // applied:   The hit points actually restored, capped at the target's maximum.
+    // amount:    The spell's full heal amount before the cap.
     // unknown2:  The heal message's second unknown field.
     // time:      The time of the packet that carried the heal.
     //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-    public void RecordHeal(EntityId target, EntityId caster, SpellId spellId, uint amount, uint unknown2,
+    public void RecordHeal(EntityId target, EntityId caster, SpellId spellId, uint applied, uint amount, uint unknown2,
         DateTime time)
     {
         if (DataLogFights == false)
@@ -313,12 +315,12 @@ public class FightLog
 
         if (_fightOpen == false)
         {
-            DebugLog.Write(LogChannel.Healing, "FightLog.RecordHeal: " + target + " healed for " + amount
-                + " with no fight open, not written.", defaultLoglevel);
+            DebugLog.Write(LogChannel.Healing, "FightLog.RecordHeal: " + target + " healed for " + applied + " ("
+                + amount + ") with no fight open, not written.", defaultLoglevel);
             return;
         }
 
         DebugLog.Write(LogChannel.DataLogging, "HEAL, " + _fightNumber + ", " + time.ToString(TimeFormat) + ", " + target
-            + ", " + caster + ", " + spellId + ", " + amount + ", " + unknown2, LogLevel.Info);
+            + ", " + caster + ", " + spellId + ", " + applied + ", " + amount + ", " + unknown2, LogLevel.Info);
     }
 }

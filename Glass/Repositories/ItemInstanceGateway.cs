@@ -104,7 +104,7 @@ public class ItemInstanceGateway
     // The character's existing rows are deleted and every held instance is inserted, parents before
     // children so each row can carry its parent's row id, all in one transaction.  Each instance's
     // InstanceId is set to its new row id.  A failure rolls the transaction back and leaves the previous
-    // rows in place.
+    // rows in place. When world data writes are disabled, nothing is written and no InstanceId changes.
     //
     // character:  The character whose instances are written.
     //
@@ -112,7 +112,14 @@ public class ItemInstanceGateway
     //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
     public uint StoreSnapshot(Character character)
     {
-        if (! character.CharacterId.Exists)
+        if (Database.WorldWritesEnabled == false)
+        {
+            DebugLog.Write(LogChannel.Database, "ItemInstanceGateway.StoreSnapshot: world writes disabled, items of '"
+                + character.Name + "' not stored.", LogLevel.Trace);
+            return 0;
+        }
+
+        if (!character.CharacterId.Exists)
         {
             DebugLog.Write(LogChannel.Database, "ItemInstanceRepository.StoreSnapshot: " + character.Name +
                 " has no valid characterId", LogLevel.Warn);
