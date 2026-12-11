@@ -274,7 +274,7 @@ public class RelayGroupMatrix : Control
                 Character character = _characters[col];
                 bool isMember = _membership.Contains(new Membership(GroupId: group.Id, DatabaseId: (DatabaseId)(uint)character.DatabaseId));
 
-                Border cell = BuildCell(group.Id, (int) character.DatabaseId.Value, isMember);
+                Border cell = BuildCell(group.Id, character.DatabaseId, isMember);
 
                 if (!_cellsByCharacter.ContainsKey(character.DatabaseId))
                 {
@@ -302,14 +302,17 @@ public class RelayGroupMatrix : Control
     //
     // Creates a single matrix cell styled as a bordered button.
     // Member cells show a cyan check; non-member cells show a dim red cross.
+    // The cell's Tag holds the Membership the cell represents.
     //
-    // groupId:      The relay group ID for this cell
-    // characterId:  The character ID for this cell
-    // isMember:     Initial membership state
+    // groupId:     The relay group ID for this cell
+    // databaseId:  The database id of the character for this cell
+    // isMember:    Initial membership state
+    //
+    // Returns:     The cell
     //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-    private Border BuildCell(int groupId, int characterId, bool isMember)
+    private Border BuildCell(int groupId, DatabaseId databaseId, bool isMember)
     {
-        var text = new TextBlock
+        TextBlock text = new TextBlock
         {
             Text = isMember ? "✓" : "✗",
             Foreground = MemberForeground(isMember),
@@ -319,7 +322,7 @@ public class RelayGroupMatrix : Control
             VerticalAlignment = VerticalAlignment.Center
         };
 
-        var border = new Border
+        Border border = new Border
         {
             Background = new SolidColorBrush(Color.FromRgb(0x1A, 0x2A, 0x2A)),
             BorderBrush = MemberBorderBrush(isMember),
@@ -330,7 +333,7 @@ public class RelayGroupMatrix : Control
             Margin = new Thickness(2),
             Child = text,
             Cursor = Cursors.Hand,
-            Tag = (groupId, characterId)
+            Tag = new Membership(GroupId: groupId, DatabaseId: databaseId)
         };
 
         border.MouseLeftButtonDown += Cell_Click;

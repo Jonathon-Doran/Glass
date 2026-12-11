@@ -226,7 +226,7 @@ public class RelayGroupGateway
             INSERT OR IGNORE INTO CharacterRelayGroups (relay_group_id, character_id)
             VALUES (@groupId, @characterId)";
         cmd.Parameters.AddWithValue("@groupId", groupId);
-        cmd.Parameters.AddWithValue("@characterId", characterDatabaseId);
+        cmd.Parameters.AddWithValue("@characterId", characterDatabaseId.Value);
         cmd.ExecuteNonQuery();
 
         DebugLog.Write(LogChannel.Database, $"RelayGroup.AddMember: added. groupId={groupId} databaseId={characterDatabaseId}.", LogLevel.Trace);
@@ -250,7 +250,7 @@ public class RelayGroupGateway
             DELETE FROM CharacterRelayGroups
             WHERE relay_group_id = @groupId AND character_id = @characterId";
         cmd.Parameters.AddWithValue("@groupId", groupId);
-        cmd.Parameters.AddWithValue("@characterId", characterDatabaseId);
+        cmd.Parameters.AddWithValue("@characterId", characterDatabaseId.Value);
         cmd.ExecuteNonQuery();
 
         DebugLog.Write(LogChannel.Database, $"RelayGroupRepository.RemoveMember: removed. groupId={groupId} characterId={characterDatabaseId}.", LogLevel.Trace);

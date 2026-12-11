@@ -361,6 +361,7 @@ public class ZoneRepository
             { (ZoneId) 347, "The Ruins of Illsalin" },
             { (ZoneId) 348, "Illsalin Marketplace" },
             { (ZoneId) 349, "Temple of the Korlach" },
+            { (ZoneId) 350, "The Nargilor Pits" },
             { (ZoneId) 394, "Crescent Reach" }
         };
         DebugLog.Write(LogChannel.Database, "ZoneRepository: singleton instance created with "
