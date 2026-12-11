@@ -11,7 +11,8 @@ namespace Glass.Agents.Healing;
 // Writes the fight data log to the DataLogging channel as comma separated lines, one per event, each starting with its
 // record type.  A fight opens at the first damage to a ward and closes when every opponent in it has died.  The
 // opponents of a fight are the entities that damaged a ward while it was open.  Each fight is numbered, starting at 1.
-// A ward's WARD line is written once, at its first HP sample.  All members are called from the network thread.
+// A ward's WARD line is written when the ward is first recorded, and again whenever its class, level or maximum HP
+// changes.  All members are called from the network thread.
 //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 public class FightLog
 {
@@ -21,7 +22,7 @@ public class FightLog
     private bool _fightOpen = false;
     private uint _opponentsAlive = 0;
     private readonly Dictionary<EntityId, bool> _opponentDead = new Dictionary<EntityId, bool>();
-    private readonly HashSet<EntityId> _wardsWritten = new HashSet<EntityId>();
+    private readonly Dictionary<EntityId, string> _wardDetailsWritten = new Dictionary<EntityId, string>();   // details of each ward's last WARD line
     private readonly Dictionary<EntityId, long> _lastHp = new Dictionary<EntityId, long>();
     private const string TimeFormat = "HH:mm:ss.fff";      // time format of every line written
     private bool DataLogFights = true;
@@ -61,23 +62,19 @@ public class FightLog
     ///////////////////////////////////////////////////////////////////////////////////////////////
     // RecordWard
     //
-    // Writes the WARD line for a ward the first time the ward is recorded.  A character's line
-    // carries its class, level and maximum HP.  A companion's line carries its class and level,
-    // with a maximum HP of 0 because a companion's maximum HP is not known.
+    // Writes the WARD line for a ward when the ward is first recorded, and again whenever the
+    // ward's details differ from those last written.  A character's line carries its class, level
+    // and maximum HP.  A companion's line carries its class and level, with a maximum HP of 0
+    // because a companion's maximum HP is not known.  Nothing is logged when the details are
+    // unchanged.
     //
     // ward:  The EntityId of the ward.
-    // time:  The time of the packet that made the entity a ward.
+    // time:  The time of the packet that led to the check.
     ///////////////////////////////////////////////////////////////////////////////////////////////
     public void RecordWard(EntityId ward, DateTime time)
     {
         if (DataLogFights == false)
         {
-            return;
-        }
-
-        if (_wardsWritten.Contains(ward) == true)
-        {
-            DebugLog.Write(LogChannel.Healing, "FightLog.RecordWard: ward " + ward + " already written", defaultLoglevel);
             return;
         }
 
@@ -106,10 +103,25 @@ public class FightLog
             return;
         }
 
-        _wardsWritten.Add(ward);
+        string? lastDetails;
+        if ((_wardDetailsWritten.TryGetValue(ward, out lastDetails) == true) && (lastDetails == details))
+        {
+            return;
+        }
+
+        _wardDetailsWritten[ward] = details;
         DebugLog.Write(LogChannel.DataLogging, "WARD, " + time.ToString(TimeFormat) + ", " + ward + ", " + entity.Name + ", "
             + details, LogLevel.Info);
-        DebugLog.Write(LogChannel.Healing, "FightLog.RecordWard: ward " + ward + " '" + entity.Name + "' written", defaultLoglevel);
+
+        if (lastDetails == null)
+        {
+            DebugLog.Write(LogChannel.Healing, "FightLog.RecordWard: ward " + ward + " '" + entity.Name + "' written", defaultLoglevel);
+        }
+        else
+        {
+            DebugLog.Write(LogChannel.Healing, "FightLog.RecordWard: ward " + ward + " '" + entity.Name + "' rewritten, was '"
+                + lastDetails + "'", defaultLoglevel);
+        }
     }
 
     //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -205,7 +217,8 @@ public class FightLog
     // RecordHp
     //
     // Writes an HP line for a ward while a fight is open.  A sample whose current HP equals the
-    // ward's previous sample is not written.
+    // ward's previous sample is not written.  Every sample first rewrites the ward's WARD line if
+    // its details changed.
     //
     // ward:       The EntityId of the ward.
     // currentHp:  The ward's current HP.
@@ -218,6 +231,8 @@ public class FightLog
         {
             return;
         }
+
+        RecordWard(ward, time);
 
         long lastHp;
         if ((_lastHp.TryGetValue(ward, out lastHp) == true) && (lastHp == currentHp))
