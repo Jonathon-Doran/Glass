@@ -2,11 +2,8 @@
 using Glass.Core.Logging;
 using Glass.Network.Handlers;
 using Glass.Network.Protocol.Fields;
-using System;
 using System.Collections.Frozen;
-using System.Collections.Generic;
 using System.Reflection;
-using System.Reflection.Metadata;
 
 namespace Glass.Network.Protocol;
 
@@ -47,6 +44,16 @@ public class OpcodeDispatch
 
             return _instance;
         }
+    }
+
+    ///////////////////////////////////////////////////////////////////////////////////////////////
+    // IsCreated
+    //
+    // True when the singleton instance exists.  Reading this never creates the instance.
+    ///////////////////////////////////////////////////////////////////////////////////////////////
+    public static bool IsCreated
+    {
+        get { return Volatile.Read(ref _instance) != null; }
     }
 
     ///////////////////////////////////////////////////////////////////////////////////////////////
@@ -107,11 +114,14 @@ public class OpcodeDispatch
         }
 
         _handlers = builder.ToFrozenDictionary();
+        NetworkStatistics.Reset();
 
         GlassContext.PacketBus.SubscribeFirst(HandlePacket);
         DebugLog.Write(LogChannel.Opcodes, "OpcodeDispatch: scan complete, "
             + _handlers.Count + " handlers registered", LogLevel.Trace);
     }
+
+
 
     ///////////////////////////////////////////////////////////////////////////////////////////
     // DisposeInstance
@@ -181,16 +191,45 @@ public class OpcodeDispatch
             return;
         }
 
-        // V0 opcodes are synthetic and not handled.  Silently discard.
+        // V0 opcodes are synthetic and not handled.  Count and discard.
         if (metadata.Opcode.Version == 0)
         {
+            NetworkStatistics.CountMessage(false, metadata.Timestamp);
             return;
         }
 
         if (_handlers.TryGetValue(metadata.Opcode, out OpcodeHandler? handler) == true)
         {
+            NetworkStatistics.CountMessage(true, metadata.Timestamp);
+            handler.CountMessage();
             handler.HandlePacket(data, metadata);
         }
+        else
+        {
+            NetworkStatistics.CountMessage(false, metadata.Timestamp);
+        }
+    }
+
+    ///////////////////////////////////////////////////////////////////////////////////////////////
+    // MessagesHandledFor
+    //
+    // Returns the number of messages passed to the handler registered for an opcode name.
+    //
+    // opcodeName:  The opcode name of the handler, e.g. "OP_Level".
+    //
+    // Returns:  The handler's message count, or null when no handler is registered for the name.
+    ///////////////////////////////////////////////////////////////////////////////////////////////
+    public ulong? MessagesHandledFor(string opcodeName)
+    {
+        foreach (OpcodeHandler handler in _handlers.Values)
+        {
+            if (handler.OpcodeName == opcodeName)
+            {
+                return handler.MessagesHandled;
+            }
+        }
+
+        return null;
     }
 
     ///////////////////////////////////////////////////////////////////////////////////////////////

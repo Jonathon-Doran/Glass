@@ -65,10 +65,14 @@
         </Grid.RowDefinitions>
 
         <StackPanel x:Name="ControlStrip" Grid.Column="0" Grid.Row="0" Grid.RowSpan="2" Orientation="Vertical">
-            <Button x:Name="KeepaliveButton"
-                    Content="UCS"
-                    Style="{StaticResource StripButtonStyle}"
-                    Click="KeepaliveButton_Click"/>
+            <controls:StripButton x:Name="KeepaliveButton"
+                                  Content="UCS"
+                                  Style="{StaticResource StripButtonStyle}"
+                                  Click="KeepaliveButton_Click"/>
+            <controls:StripButton x:Name="DiagnosticsButton"
+                                  Content="Diag"
+                                  Style="{StaticResource StripButtonStyle}"
+                                  Click="DiagnosticsButton_Click"/>
         </StackPanel>
 
         <!-- Temporary: outline marking the light bar's space until the light bar exists. -->

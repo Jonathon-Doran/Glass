@@ -19,6 +19,7 @@ public abstract class OpcodeHandler
     protected PatchOpcode _opcodeHandled;
     protected readonly PatchRegistry _registry;
     protected FieldExtractor _extractor;
+    private ulong _messagesHandled = 0;     // messages passed to this handler
 
     ///////////////////////////////////////////////////////////////////////////////////////////////
     // OpcodeHandler (constructor)
@@ -95,6 +96,26 @@ public abstract class OpcodeHandler
     public virtual uint ResolveVersion(ReadOnlySpan<byte> data, PacketMetadata metadata)
     {
         return 1;
+    }
+
+    ///////////////////////////////////////////////////////////////////////////////////////////////
+    // CountMessage
+    //
+    // Counts one message passed to this handler.  Safe to call from any thread.
+    ///////////////////////////////////////////////////////////////////////////////////////////////
+    internal void CountMessage()
+    {
+        Interlocked.Increment(ref _messagesHandled);
+    }
+
+    ///////////////////////////////////////////////////////////////////////////////////////////////
+    // MessagesHandled
+    //
+    // The number of messages passed to this handler.
+    ///////////////////////////////////////////////////////////////////////////////////////////////
+    public ulong MessagesHandled
+    {
+        get { return Interlocked.Read(ref _messagesHandled); }
     }
 
     ///////////////////////////////////////////////////////////////////////////////////////////////

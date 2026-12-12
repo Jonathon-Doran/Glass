@@ -147,7 +147,8 @@ public class CharacterRepository
                    strength, stamina, charisma, dexterity,
                    intelligence, agility, wisdom,
                    platinum, gold, silver, copper, current_zone,
-                   character_id, last_observed
+                   character_id, last_observed, current_hp, current_mana,
+                   x_position, y_position, z_position, heading_degrees
             FROM Characters
             WHERE id = @id";
             cmd.Parameters.AddWithValue("@id", databaseId.Value);
@@ -355,8 +356,24 @@ public class CharacterRepository
             CharacterId = reader.IsDBNull(22) ? CharacterId.None : (CharacterId)(uint)reader.GetInt64(22),
             LastObserved = reader.IsDBNull(23) ? null : DateTime.ParseExact(reader.GetString(23),
                 "yyyy-MM-dd HH:mm:ss.fff", CultureInfo.InvariantCulture),
+            CurrentHP = reader.IsDBNull(24) ? 0L : reader.GetInt64(24),
+            CurrentMana = reader.IsDBNull(25) ? null : (uint?)reader.GetInt32(25),
+            XPos = reader.IsDBNull(26) ? null : (float?)reader.GetDouble(26),
+            YPos = reader.IsDBNull(27) ? null : (float?)reader.GetDouble(27),
+            ZPos = reader.IsDBNull(28) ? null : (float?)reader.GetDouble(28),
+            Heading = reader.IsDBNull(29) ? null : (float?)reader.GetDouble(29),
+
             EntityId = EntityRepository.Instance.IssueId(EntityType.Character)
         };
+
+        DebugLog.Write(LogChannel.Database, "CharacterRepository.ReadCharacterRow: '" + character.Name
+            + "' databaseId=" + character.DatabaseId
+            + " hp=" + (character.MaxHP != 0 ? character.CurrentHP + "/" + character.MaxHP : "null")
+            + " mana=" + (character.CurrentMana?.ToString() ?? "null") + "/" + (character.MaxMana?.ToString() ?? "null")
+            + " zone=" + character.ZoneId
+            + " position=" + (character.XPos?.ToString() ?? "null") + "," + (character.YPos?.ToString() ?? "null")
+            + "," + (character.ZPos?.ToString() ?? "null")
+            + " heading=" + (character.Heading?.ToString() ?? "null"), defaultLoglevel);
 
         return character;
     }
@@ -419,15 +436,12 @@ public class CharacterRepository
     //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
     // Save
     //
-    // Persists the cached character's full row to the database. The cache is the source of truth;
-    // callers mutate the cached Character reference directly and call Save to persist.  When world
-    // data writes are disabled, nothing is written and the cached character is left as is.
+    // Persists the cached character's full row to the database, including position, heading, current HP and current
+    // mana.  The cache is the source of truth.  When world data writes are disabled, nothing is written and the cached
+    // character is left as is.  Current HP is written only when a max HP has been reported, since current HP has no
+    // meaning without one.
     //
-    // Called by:
-    //   - Profile Editor flows after the user edits a cached character.
-    //   - Session disconnect handler to capture packet-sourced state at session end.
-    //
-    // characterId:  The persistent Glass character id of the character to save.
+    // databaseId:  The database id (Characters.id) of the character to save.
     //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
     public void Save(DatabaseId databaseId)
     {
@@ -458,7 +472,9 @@ public class CharacterRepository
                 level = @level,
                 practice_points = @practicePoints,
                 max_hp = @maxHp,
+                current_hp = @currentHp,
                 max_mana = @maxMana,
+                current_mana = @currentMana,
                 strength = @strength,
                 stamina = @stamina,
                 charisma = @charisma,
@@ -471,6 +487,10 @@ public class CharacterRepository
                 silver = @silver,
                 copper = @copper,
                 current_zone = @currentZone,
+                x_position = @xPosition,
+                y_position = @yPosition,
+                z_position = @zPosition,
+                heading_degrees = @headingDegrees,
                 character_id = @characterId,
                 last_observed = @lastObserved
             WHERE id = @id";
@@ -481,24 +501,32 @@ public class CharacterRepository
         cmd.Parameters.AddWithValue("@server", character.Server);
         cmd.Parameters.AddWithValue("@progression", character.Progression ? 1 : 0);
 
-        cmd.Parameters.AddWithValue("@level",          character.Level.HasValue          ? character.Level.Value          : DBNull.Value);
+        cmd.Parameters.AddWithValue("@level", character.Level.HasValue ? character.Level.Value : DBNull.Value);
         cmd.Parameters.AddWithValue("@practicePoints", character.PracticePoints.HasValue ? character.PracticePoints.Value : DBNull.Value);
-        cmd.Parameters.AddWithValue("@maxHp",          character.MaxHP != 0              ? character.MaxHP                : DBNull.Value);
-        cmd.Parameters.AddWithValue("@maxMana",        character.MaxMana.HasValue        ? character.MaxMana.Value        : DBNull.Value);
+        cmd.Parameters.AddWithValue("@maxHp", character.MaxHP != 0 ? character.MaxHP : DBNull.Value);
+        cmd.Parameters.AddWithValue("@currentHp", character.MaxHP != 0 ? character.CurrentHP : DBNull.Value);
+        cmd.Parameters.AddWithValue("@maxMana", character.MaxMana.HasValue ? character.MaxMana.Value : DBNull.Value);
+        cmd.Parameters.AddWithValue("@currentMana", character.CurrentMana.HasValue ? character.CurrentMana.Value : DBNull.Value);
 
-        cmd.Parameters.AddWithValue("@strength",     character.Strength.HasValue     ? character.Strength.Value     : DBNull.Value);
-        cmd.Parameters.AddWithValue("@stamina",      character.Stamina.HasValue      ? character.Stamina.Value      : DBNull.Value);
-        cmd.Parameters.AddWithValue("@charisma",     character.Charisma.HasValue     ? character.Charisma.Value     : DBNull.Value);
-        cmd.Parameters.AddWithValue("@dexterity",    character.Dexterity.HasValue    ? character.Dexterity.Value    : DBNull.Value);
+        cmd.Parameters.AddWithValue("@strength", character.Strength.HasValue ? character.Strength.Value : DBNull.Value);
+        cmd.Parameters.AddWithValue("@stamina", character.Stamina.HasValue ? character.Stamina.Value : DBNull.Value);
+        cmd.Parameters.AddWithValue("@charisma", character.Charisma.HasValue ? character.Charisma.Value : DBNull.Value);
+        cmd.Parameters.AddWithValue("@dexterity", character.Dexterity.HasValue ? character.Dexterity.Value : DBNull.Value);
         cmd.Parameters.AddWithValue("@intelligence", character.Intelligence.HasValue ? character.Intelligence.Value : DBNull.Value);
-        cmd.Parameters.AddWithValue("@agility",      character.Agility.HasValue      ? character.Agility.Value      : DBNull.Value);
-        cmd.Parameters.AddWithValue("@wisdom",       character.Wisdom.HasValue       ? character.Wisdom.Value       : DBNull.Value);
+        cmd.Parameters.AddWithValue("@agility", character.Agility.HasValue ? character.Agility.Value : DBNull.Value);
+        cmd.Parameters.AddWithValue("@wisdom", character.Wisdom.HasValue ? character.Wisdom.Value : DBNull.Value);
 
         cmd.Parameters.AddWithValue("@platinum", character.Platinum.HasValue ? character.Platinum.Value : DBNull.Value);
-        cmd.Parameters.AddWithValue("@gold",     character.Gold.HasValue     ? character.Gold.Value     : DBNull.Value);
-        cmd.Parameters.AddWithValue("@silver",   character.Silver.HasValue   ? character.Silver.Value   : DBNull.Value);
-        cmd.Parameters.AddWithValue("@copper",   character.Copper.HasValue   ? character.Copper.Value   : DBNull.Value);
+        cmd.Parameters.AddWithValue("@gold", character.Gold.HasValue ? character.Gold.Value : DBNull.Value);
+        cmd.Parameters.AddWithValue("@silver", character.Silver.HasValue ? character.Silver.Value : DBNull.Value);
+        cmd.Parameters.AddWithValue("@copper", character.Copper.HasValue ? character.Copper.Value : DBNull.Value);
         cmd.Parameters.AddWithValue("@currentZone", character.ZoneId.Exists ? character.ZoneId.Value : DBNull.Value);
+
+        cmd.Parameters.AddWithValue("@xPosition", character.XPos.HasValue ? character.XPos.Value : DBNull.Value);
+        cmd.Parameters.AddWithValue("@yPosition", character.YPos.HasValue ? character.YPos.Value : DBNull.Value);
+        cmd.Parameters.AddWithValue("@zPosition", character.ZPos.HasValue ? character.ZPos.Value : DBNull.Value);
+        cmd.Parameters.AddWithValue("@headingDegrees", character.Heading.HasValue ? character.Heading.Value : DBNull.Value);
+
         cmd.Parameters.AddWithValue("@characterId", character.CharacterId.Exists ? character.CharacterId.Value : DBNull.Value);
         cmd.Parameters.AddWithValue("@lastObserved", character.LastObserved.HasValue
             ? character.LastObserved.Value.ToString("yyyy-MM-dd HH:mm:ss.fff", CultureInfo.InvariantCulture)
@@ -513,8 +541,14 @@ public class CharacterRepository
             + " name=" + character.Name
             + " class=" + character.Class
             + " level=" + (character.Level?.ToString() ?? "null")
-            + " maxHp=" + character.MaxHP
-            + " maxMana=" + (character.MaxMana?.ToString() ?? "null"), defaultLoglevel);
+            + " hp=" + (character.MaxHP != 0 ? character.CurrentHP + "/" + character.MaxHP : "null")
+            + " mana=" + (character.CurrentMana?.ToString() ?? "null") + "/" + (character.MaxMana?.ToString() ?? "null")
+            + " zone=" + character.ZoneId
+            + " position=" + (character.XPos?.ToString() ?? "null") + "," + (character.YPos?.ToString() ?? "null")
+            + "," + (character.ZPos?.ToString() ?? "null")
+            + " heading=" + (character.Heading?.ToString() ?? "null")
+            + " lastObserved=" + (character.LastObserved?.ToString("yyyy-MM-dd HH:mm:ss.fff", CultureInfo.InvariantCulture) ?? "null"),
+            defaultLoglevel);
     }
 
     //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

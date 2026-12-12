@@ -176,7 +176,7 @@ public class SessionRegistry
         }
 
         // Check for a valid character associated with the ISX session
-        if (session.CharacterDatabaseId < 0)
+        if (session.CharacterDatabaseId.Exists == false)
         {
             DebugLog.Write(LogChannel.Database, $"SessionRegistry.OnSessionDisconnected: session '{sessionName}' has no bound character, nothing to save, removing session.", LogLevel.Error);
         }

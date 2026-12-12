@@ -24,6 +24,10 @@ namespace Glass.Network.Handlers;
 public class HandleZoneEntry_Z2C : OpcodeHandler
 {
     private const LogLevel defaultLoglevel = LogLevel.Trace;
+
+    // Sessions whose first unmapped zone entry has been reported as an error
+    private readonly HashSet<SessionId> _unmappedSessionsReported = new HashSet<SessionId>();
+
     private readonly CollectionHandle _collectionHandle;
     private readonly GateDefinitionHandle _top_level_gate;
 
@@ -248,8 +252,12 @@ public class HandleZoneEntry_Z2C : OpcodeHandler
 
         if (character == null)
         {
-            DebugLog.Write(LogChannel.Opcodes, "HandleZoneEntry_Z2C: metadata cannot be "
-                + "mapped to a character.  Dropping mob data.", LogLevel.Warn);
+            SessionId sessionId = metadata.Session.SessionId;
+            if (_unmappedSessionsReported.Add(sessionId))
+            {
+                DebugLog.Write(LogChannel.Opcodes, "HandleZoneEntry: session " + sessionId
+                    + " message " + metadata.MessageId + " cannot be mapped to a character", LogLevel.Error);
+            }
             return;
         }
 

@@ -96,7 +96,7 @@ public class HandleLevel : OpcodeHandler
             if (metadata.Character == null)
             {
                 DebugLog.Write(LogChannel.Opcodes, "HandleZoneToClient: level " + newLevel
-                    + " received with no character for the session; not applied.", LogLevel.Warn);
+                    + " received with no character for the session; not applied.", LogLevel.Error);
             }
             else
             {

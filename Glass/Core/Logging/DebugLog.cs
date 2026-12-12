@@ -62,6 +62,7 @@ public enum LogSink
     Aux4LogFile,
     Aux5LogFile,
     InferenceDebugLogfile,
+    ErrorLogfile,
     SpecimenLogfile,
     Count
 }
@@ -265,6 +266,8 @@ public static class DebugLog
     // timestamp and one-letter level tag are prepended.  The message is
     // dispatched to all handlers on all sinks that the channel is routed to,
     // provided the channel is enabled and the level meets the minimum threshold.
+    // An Error message is also written to the error log sink, whether or not
+    // its channel is enabled or routed.
     //
     // Messages below the minimum level are dropped before any string is built.
     //
@@ -282,24 +285,33 @@ public static class DebugLog
             return;
         }
 
-        if ((_enabled & (1UL << (int)channel)) == 0)
-        {
-            return;
-        }
-
         if (level < _minimumLevel)
         {
             return;
         }
 
-        ulong mask = _routing[(int)channel];
+        bool isError = (level == LogLevel.Error);
+        bool channelEnabled = (_enabled & (1UL << (int)channel)) != 0;
+        ulong mask = channelEnabled ? _routing[(int)channel] : 0;
+
+        if ((mask == 0) && (isError == false))
+        {
+            return;
+        }
+
+        string prefix = BuildTimestampPrefix("yyyy-MM-dd HH:mm:ss.fff", level);
+
+        if (isError)
+        {
+            DispatchError(channel, prefix, message);
+        }
 
         if (mask == 0)
         {
             return;
         }
 
-        string timestamped = BuildTimestampPrefix("yyyy-MM-dd HH:mm:ss.fff", level) + message;
+        string timestamped = prefix + message;
 
         List<IHandleLogMessages>[] snapshot = _handlers;
 
@@ -323,6 +335,8 @@ public static class DebugLog
     // Writes a multiline message to the specified channel at the given severity.
     // The first line receives the timestamp and level tag.  Continuation lines
     // are padded with spaces to align with the message text after the prefix.
+    // An Error message is also written to the error log sink, whether or not
+    // its channel is enabled or routed.
     //
     // Messages below the minimum level are dropped before any string is built.
     //
@@ -337,19 +351,16 @@ public static class DebugLog
             return;
         }
 
-        if ((_enabled & (1UL << (int)channel)) == 0)
-        {
-            return;
-        }
-
         if (level < _minimumLevel)
         {
             return;
         }
 
-        ulong mask = _routing[(int)channel];
+        bool isError = (level == LogLevel.Error);
+        bool channelEnabled = (_enabled & (1UL << (int)channel)) != 0;
+        ulong mask = channelEnabled ? _routing[(int)channel] : 0;
 
-        if (mask == 0)
+        if ((mask == 0) && (isError == false))
         {
             return;
         }
@@ -371,6 +382,16 @@ public static class DebugLog
 
         string result = formatted.ToString();
 
+        if (isError)
+        {
+            DispatchError(channel, timestamp, result.Substring(timestamp.Length));
+        }
+
+        if (mask == 0)
+        {
+            return;
+        }
+
         List<IHandleLogMessages>[] snapshot = _handlers;
 
         for (int i = 0; i < SinkCount; i++)
@@ -384,6 +405,34 @@ public static class DebugLog
                     sinkHandlers[j].Write(result);
                 }
             }
+        }
+    }
+
+    ///////////////////////////////////////////////////////////////////////////////////////////////
+    // DispatchError
+    //
+    // Writes one Error line to every handler registered under the ErrorLogfile sink, whether or
+    // not the message's channel is routed or enabled.  The channel name is inserted after the
+    // level tag, since the error log holds messages from every channel.  No DebugLog calls are
+    // made here, since any log call would recurse.
+    //
+    // channel:  The channel the message was written to
+    // prefix:   The bracketed timestamp and level tag, including its trailing space
+    // body:     The message text that follows the prefix
+    ///////////////////////////////////////////////////////////////////////////////////////////////
+    private static void DispatchError(LogChannel channel, string prefix, string body)
+    {
+        List<IHandleLogMessages> errorHandlers = _handlers[(int)LogSink.ErrorLogfile];
+        if (errorHandlers.Count == 0)
+        {
+            return;
+        }
+
+        string line = prefix.TrimEnd(' ') + "[" + channel + "] " + body;
+
+        for (int i = 0; i < errorHandlers.Count; i++)
+        {
+            errorHandlers[i].Write(line);
         }
     }
 

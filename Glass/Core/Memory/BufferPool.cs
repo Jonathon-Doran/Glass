@@ -36,6 +36,16 @@ public sealed class BufferPool
     //private readonly Timer _statsTimer;
 
     //////////////////////////////////////////////////////////////////////////////////////////////////////////
+    // ClassCount
+    //
+    // The number of size classes in the pool.
+    //////////////////////////////////////////////////////////////////////////////////////////////////////////
+    public uint ClassCount
+    {
+        get { return (uint)_sizes.Length; }
+    }
+
+    //////////////////////////////////////////////////////////////////////////////////////////////////////////
     // BufferPool ctor
     //
     // Builds the size class ladder and pre-allocates the configured depth of
@@ -225,4 +235,37 @@ public sealed class BufferPool
         }
     }
 
+    //////////////////////////////////////////////////////////////////////////////////////////////////////////////
+    // GetClassStatistics
+    //
+    // Reads the statistics of one size class.  Counters are read without locking; values may be slightly stale
+    // on a busy thread, which is acceptable for diagnostics.
+    //
+    // classIndex:  The index of the size class, from 0 to ClassCount - 1.
+    // size:        Receives the byte capacity of the class.
+    // highWater:   Receives the peak number of buffers in use at once in the class.
+    // depth:       Receives the number of buffers in the class.
+    // waits:       Receives the number of rents in the class that had to wait for a buffer.
+    //
+    // Returns true when the class exists, false when the index is out of range; the outputs are 0 then.
+    //////////////////////////////////////////////////////////////////////////////////////////////////////////////
+    public bool GetClassStatistics(uint classIndex, out uint size, out uint highWater, out uint depth, out uint waits)
+    {
+        if (classIndex >= _sizes.Length)
+        {
+            size = 0;
+            highWater = 0;
+            depth = 0;
+            waits = 0;
+            DebugLog.Write(LogChannel.Memory, "BufferPool.GetClassStatistics: class " + classIndex
+                + " is out of range, the pool has " + _sizes.Length + " classes.", LogLevel.Warn);
+            return false;
+        }
+
+        size = _sizes[classIndex];
+        highWater = Volatile.Read(ref _highWater[classIndex]);
+        depth = _depths[classIndex];
+        waits = Volatile.Read(ref _waitCount[classIndex]);
+        return true;
+    }
 }

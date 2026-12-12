@@ -71,7 +71,7 @@ public partial class MainWindow : Window
 
         GlassContext.BufferPool = new BufferPool(
             new uint[] { 16, 64, 256, 512, 640, 768, 1024, 2048, 16384, 65536, 262144, 524288 },
-            new uint[] { 1000, 10000, 10000, 2000, 8000, 8000, 2000, 2000, 2000, 30, 30, 20 });
+            new uint[] { 1000, 10000, 10000, 8000, 8000, 8000, 2000, 2000, 2000, 30, 30, 20 });
         GcMonitor.Start(5);
 
         GlassContext.SignalBus = new SignalBus();
@@ -176,7 +176,8 @@ public partial class MainWindow : Window
         DebugLog.AddHandler(LogSink.Aux1LogFile, aux1Handler);
         DebugLog.Route(LogChannel.DataLogging, LogSink.Aux1LogFile);
 
-        GlassDebugLogHandler aux2Handler = new GlassDebugLogHandler("lowNetwork.log");
+        GlassDebugLogHandler aux2Handler = new GlassDebugLogHandler("session.log");
+        DebugLog.Route(LogChannel.Sessions, LogSink.Aux2LogFile);
         DebugLog.AddHandler(LogSink.Aux2LogFile, aux2Handler);
 
         GlassDebugLogHandler aux3Handler = new GlassDebugLogHandler("input.log");
@@ -189,6 +190,10 @@ public partial class MainWindow : Window
         GlassDebugLogHandler aux5Handler = new GlassDebugLogHandler("ui.log");
         DebugLog.AddHandler(LogSink.Aux5LogFile, aux5Handler);
         DebugLog.Route(LogChannel.UI, LogSink.Aux5LogFile);
+
+        // Every Error message from any channel, routed or not; overwritten on each run
+        GlassDebugLogHandler errorHandler = new GlassDebugLogHandler("errors.log");
+        DebugLog.AddHandler(LogSink.ErrorLogfile, errorHandler);
 
         // This is the main window's console
         GlassConsoleLogHandler consoleHandler = new GlassConsoleLogHandler(ConsoleOutput, ConsoleScroller);

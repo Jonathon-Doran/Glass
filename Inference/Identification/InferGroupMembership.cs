@@ -22,7 +22,7 @@ namespace Inference.Identification;
 ///////////////////////////////////////////////////////////////////////////////////////////////
 public class InferGroupMembership : IInferOpcodes
 {
-    private const LogLevel defaultLoglevel = LogLevel.Trace;
+    private const LogLevel defaultLoglevel = LogLevel.Info;
 
     private const string RosterOpcodeName = "OP_Group_Roster";
     private const string JoinOpcodeName = "OP_Group_Join";
@@ -31,12 +31,14 @@ public class InferGroupMembership : IInferOpcodes
     private const string GroupLabelConstant = "Group membership";
 
     private const int GroupIdLength = 4;                 // bytes in the server group id at the start of a roster
+    private const int MemberCountOffset = 4;             // byte offset of the 32-bit member count member
     private const int RosterNameRepeats = 2;             // times one known name appears in a roster packet (the leader)
     private const int JoinIdRepeats = 2;                 // times the named character's id appears in a join packet
     private const int ReportedGroups = 3;                // best groups returned, highest confidence first
     private const int ExampleCount = 5;                  // packet numbers reported per failed test
     private const int MinHits = 2;                       // hits a wire value needs before it can be chosen
     private const double ReportThreshold = 0.40;         // minimum group confidence to emit a proposal
+    private const double RosterThreshold = 0.40;         // minimum roster confidence for the chosen roster
 
     ///////////////////////////////////////////////////////////////////////////////////////////
     // MemberPacket
@@ -83,13 +85,15 @@ public class InferGroupMembership : IInferOpcodes
     ///////////////////////////////////////////////////////////////////////////////////////////
     // Infer
     //
-    // Collects the characters on the capture's zone sessions and the unaccepted
-    // zone-to-client packets, then builds one group proposal per roster candidate: every
-    // unaccepted wire value with more than one payload size whose packets score as a roster
-    // and yield at least one group id.  The best ReportedGroups proposals are returned,
-    // highest confidence first.  When the best proposal lacks a wire value for any member,
-    // the outcome is Incomplete.  The counts at each stage are added to the result's
-    // messages.
+    // Identifies the group membership opcodes in two phases.  Phase 1 chooses the roster,
+    // which anchors the group: every unaccepted wire value with more than one payload size
+    // whose packets yield at least one group id is scored as a roster, and the one with the
+    // highest roster confidence is chosen.  No roster is chosen when two wire values share
+    // the highest confidence, or when the highest is below RosterThreshold; the reason is
+    // added to the result's messages.  Phase 2 chooses the join, leader and leave wire values
+    // against the chosen roster and builds the group proposal.  The proposal is reported when
+    // its group confidence reaches ReportThreshold; otherwise its evidence is added to the
+    // result's messages.  The counts at each stage are added to the result's messages.
     //
     // catalog:  The session's cataloged packets.
     //
@@ -125,9 +129,15 @@ public class InferGroupMembership : IInferOpcodes
             return result;
         }
 
-        List<InferenceProposal> groups = new List<InferenceProposal>();
-        List<OpcodeValue> ranked = catalog.OpcodesByCountDescending();
+        // Phase 1: choose the roster
+        OpcodeValue roster = OpcodeValue.None;
+        double rosterConfidence = 0.0;
+        string rosterEvidence = string.Empty;
+        HashSet<uint> rosterGroupIds = new HashSet<uint>();
+        List<OpcodeValue> tied = new List<OpcodeValue>();
+        int rosterCandidates = 0;
 
+        List<OpcodeValue> ranked = catalog.OpcodesByCountDescending();
         for (int rank = 0; rank < ranked.Count; rank++)
         {
             OpcodeValue wireValue = ranked[rank];
@@ -149,8 +159,8 @@ public class InferGroupMembership : IInferOpcodes
             }
 
             HashSet<uint> groupIds = new HashSet<uint>();
-            string rosterEvidence;
-            double rosterConfidence = ScoreRoster(wireValue, packets, characters, groupIds, out rosterEvidence);
+            string evidence;
+            double confidence = ScoreRoster(wireValue, packets, characters, groupIds, out evidence);
             if (groupIds.Count == 0)
             {
                 DebugLog.Write(LogChannel.InferenceDebug,
@@ -158,56 +168,82 @@ public class InferGroupMembership : IInferOpcodes
                     defaultLoglevel);
                 continue;
             }
+            rosterCandidates++;
 
-            List<MemberPacket> members = CollectMembers(packets, wireValue, groupIds, characters);
-            List<MemberEvent> events = BuildEvents(catalog, members);
-            MarkRosterLeaders(packets, wireValue, events);
-            InferenceProposal group = ScoreMembers(wireValue, rosterConfidence, rosterEvidence, members, events);
-            if (group.Confidence < ReportThreshold)
+            if (confidence > rosterConfidence)
             {
-                DebugLog.Write(LogChannel.InferenceDebug,
-                    "InferGroupMembership.Infer: roster candidate " + wireValue + " group "
-                    + group.Confidence.ToString("F3") + " below threshold, skipping", defaultLoglevel);
-                continue;
+                roster = wireValue;
+                rosterConfidence = confidence;
+                rosterEvidence = evidence;
+                rosterGroupIds = groupIds;
+                tied.Clear();
+                tied.Add(wireValue);
             }
-            groups.Add(group);
+            else if (confidence == rosterConfidence)
+            {
+                tied.Add(wireValue);
+            }
+
             DebugLog.Write(LogChannel.InferenceDebug,
-                "InferGroupMembership.Infer: roster candidate " + wireValue + ", " + groupIds.Count + " group ids, "
-                + members.Count + " member packets, " + events.Count + " events, group "
-                + group.Confidence.ToString("F3"), defaultLoglevel);
+                "InferGroupMembership.Infer: roster candidate " + wireValue + " roster "
+                + confidence.ToString("F3") + ", " + groupIds.Count + " group ids", defaultLoglevel);
         }
 
-        result.Messages.Add(groups.Count + " roster candidates");
-        if (groups.Count == 0)
+        result.Messages.Add(rosterCandidates + " roster candidates");
+
+        if (!roster.Exists)
         {
             DebugLog.Write(LogChannel.InferenceDebug,
                 "InferGroupMembership.Infer: no roster candidates", LogLevel.Warn);
             return result;
         }
 
-        groups.Sort((a, b) => b.Confidence.CompareTo(a.Confidence));
-        int reported = Math.Min(ReportedGroups, groups.Count);
-        for (int groupIndex = 0; groupIndex < reported; groupIndex++)
+        if (tied.Count > 1)
         {
-            result.Proposals.Add(groups[groupIndex]);
+            string tiedList = string.Join(", ", tied);
+            result.Messages.Add("roster tie at " + rosterConfidence.ToString("F2") + " between " + tiedList
+                + ", no roster chosen");
+            DebugLog.Write(LogChannel.InferenceDebug,
+                "InferGroupMembership.Infer: roster tie at " + rosterConfidence.ToString("F3") + " between "
+                + tiedList + ", no roster chosen", LogLevel.Warn);
+            return result;
         }
 
-        InferenceProposal best = result.Proposals[0];
-        for (int assignmentIndex = 0; assignmentIndex < best.Assignments.Count; assignmentIndex++)
+        if (rosterConfidence < RosterThreshold)
         {
-            if (!best.Assignments[assignmentIndex].Opcode.Exists)
-            {
-                result.Outcome = IdentificationOutcome.Incomplete;
-                result.Messages.Add("best group lacks " + best.Assignments[assignmentIndex].OpcodeName);
-                DebugLog.Write(LogChannel.InferenceDebug,
-                    "InferGroupMembership.Infer: best group lacks " + best.Assignments[assignmentIndex].OpcodeName,
-                    LogLevel.Warn);
-            }
+            result.Messages.Add("best roster " + roster + " at " + rosterConfidence.ToString("F2")
+                + " is below the roster threshold " + RosterThreshold.ToString("F2"));
+            DebugLog.Write(LogChannel.InferenceDebug,
+                "InferGroupMembership.Infer: best roster " + roster + " at " + rosterConfidence.ToString("F3")
+                + " below roster threshold", LogLevel.Warn);
+            return result;
         }
 
+        result.Messages.Add("roster " + roster + " at " + rosterConfidence.ToString("F2"));
         DebugLog.Write(LogChannel.InferenceDebug,
-            "InferGroupMembership.Infer: " + groups.Count + " roster candidates, " + reported
-            + " groups reported, best " + best.Confidence.ToString("F3"), defaultLoglevel);
+            "InferGroupMembership.Infer: chose roster " + roster + " at " + rosterConfidence.ToString("F3")
+            + ", " + rosterGroupIds.Count + " group ids", defaultLoglevel);
+
+        // Phase 2: find the group around the chosen roster
+        List<MemberPacket> members = CollectMembers(packets, roster, rosterGroupIds, characters);
+        List<MemberEvent> events = BuildEvents(catalog, members);
+        MarkRosterLeaders(packets, roster, events);
+        InferenceProposal group = ScoreMembers(roster, rosterConfidence, rosterEvidence, members, events);
+
+        if (group.Confidence < ReportThreshold)
+        {
+            result.Messages.Add("group below threshold: " + group.Evidence);
+            DebugLog.Write(LogChannel.InferenceDebug,
+                "InferGroupMembership.Infer: roster " + roster + " group " + group.Confidence.ToString("F3")
+                + " below threshold, " + members.Count + " member packets, " + events.Count + " events",
+                LogLevel.Warn);
+            return result;
+        }
+
+        result.Proposals.Add(group);
+        DebugLog.Write(LogChannel.InferenceDebug,
+            "InferGroupMembership.Infer: roster " + roster + ", " + members.Count + " member packets, "
+            + events.Count + " events, group " + group.Confidence.ToString("F3"), defaultLoglevel);
         return result;
     }
 
@@ -215,10 +251,11 @@ public class InferGroupMembership : IInferOpcodes
     // ScoreRoster
     //
     // Scores one wire value as the group roster over its packets in the zone-to-client list.
-    // A packet is a hit when some known character's name occurs in it at least
-    // RosterNameRepeats times.  The first GroupIdLength bytes of each hit, read as a
-    // little-endian value, are added to the group ids when not 0.  The confidence is
-    // hits / tests, or 0 when the wire value has no packets in the list.
+    // A packet is a hit when its first GroupIdLength bytes, read as a little-endian value, are
+    // not 0, and the 32-bit little-endian member count at MemberCountOffset equals the number
+    // of distinct known character names in the payload.  The group id of each hit is added to
+    // the group ids.  The confidence is hits / tests, or 0 when the wire value has no packets
+    // in the list.
     //
     // wireValue:   The wire value taken as the roster.
     // packets:     The unaccepted zone-to-client packets.
@@ -232,6 +269,8 @@ public class InferGroupMembership : IInferOpcodes
     private static double ScoreRoster(OpcodeValue wireValue, List<CatalogedPacket> packets,
         List<Character> characters, HashSet<uint> groupIds, out string evidence)
     {
+        const int MemberCountLength = 4;                 // bytes in the 32-bit member count
+
         List<byte[]> nameBytes = new List<byte[]>();
         for (int characterIndex = 0; characterIndex < characters.Count; characterIndex++)
         {
@@ -252,20 +291,38 @@ public class InferGroupMembership : IInferOpcodes
             tests++;
 
             ReadOnlySpan<byte> payload = packet.Payload.AsReadOnlySpan();
-            bool repeated = false;
-            if (payload.Length >= GroupIdLength)
+            if (payload.Length < MemberCountOffset + MemberCountLength)
             {
-                for (int nameIndex = 0; nameIndex < nameBytes.Count; nameIndex++)
+                if (misses.Count < ExampleCount)
                 {
-                    if (InferSupport.CountName(payload, nameBytes[nameIndex]) >= RosterNameRepeats)
-                    {
-                        repeated = true;
-                        break;
-                    }
+                    misses.Add(packet.PacketIndex);
+                }
+                continue;
+            }
+
+            uint groupId = System.Buffers.Binary.BinaryPrimitives.ReadUInt32LittleEndian(payload);
+            if (groupId == 0)
+            {
+                if (misses.Count < ExampleCount)
+                {
+                    misses.Add(packet.PacketIndex);
+                }
+                continue;
+            }
+
+            uint memberCount = System.Buffers.Binary.BinaryPrimitives.ReadUInt32LittleEndian(
+                payload.Slice(MemberCountOffset, MemberCountLength));
+
+            uint namesFound = 0;
+            for (int nameIndex = 0; nameIndex < nameBytes.Count; nameIndex++)
+            {
+                if (InferSupport.CountName(payload, nameBytes[nameIndex]) > 0)
+                {
+                    namesFound++;
                 }
             }
 
-            if (!repeated)
+            if ((namesFound == 0) || (namesFound != memberCount))
             {
                 if (misses.Count < ExampleCount)
                 {
@@ -275,24 +332,16 @@ public class InferGroupMembership : IInferOpcodes
             }
             hits++;
 
-            uint groupId = System.Buffers.Binary.BinaryPrimitives.ReadUInt32LittleEndian(payload);
-            if (groupId == 0)
-            {
-                DebugLog.Write(LogChannel.InferenceDebug,
-                    "InferGroupMembership.ScoreRoster: wireValue " + wireValue + " packet " + packet.PacketIndex
-                    + " has a repeated name but group id 0", LogLevel.Warn);
-                continue;
-            }
             if (groupIds.Add(groupId))
             {
                 DebugLog.Write(LogChannel.InferenceDebug,
                     "InferGroupMembership.ScoreRoster: wireValue " + wireValue + " packet " + packet.PacketIndex
-                    + " group id 0x" + groupId.ToString("X"), defaultLoglevel);
+                    + " group id 0x" + groupId.ToString("X") + ", " + memberCount + " members", defaultLoglevel);
             }
         }
 
         double confidence = tests > 0 ? (double)hits / tests : 0.0;
-        evidence = hits + "/" + tests + " packets with a name twice"
+        evidence = hits + "/" + tests + " packets with a member count matching their names"
             + (misses.Count > 0 ? ", missing at " + string.Join(", ", misses) : string.Empty);
 
         DebugLog.Write(LogChannel.InferenceDebug,
@@ -570,14 +619,12 @@ public class InferGroupMembership : IInferOpcodes
     //
     // The join is chosen first, over member packets: a hit is a packet on the named
     // character's own session holding that character's id at least JoinIdRepeats times.  The
-    // join length is the payload length of the chosen join's first hit.  The leader is chosen
-    // next, over events of the other wire values: a hit is an event that reached the named
-    // character and whose next roster names that character leader.  The leave is chosen
-    // last, over events of the remaining wire values: a hit is an event that did not reach
-    // the named character.  When a join was chosen, a leader or leave event is a hit only
-    // when its length equals the join length.  The group confidence is the lowest of the
-    // four member confidences.  Each member's evidence lists up to ExampleCount message
-    // numbers where its test failed.
+    // leader is chosen next, over events of the other wire values: a hit is an event that
+    // reached the named character and whose next roster names that character leader.  The
+    // leave is chosen last, over events of the remaining wire values: a hit is an event that
+    // did not reach the named character.  The group confidence is the lowest of the four
+    // member confidences.  Each member's evidence lists up to ExampleCount message numbers
+    // where its test failed.
     //
     // rosterWireValue:   The wire value taken as the roster.
     // rosterConfidence:  The roster's confidence.
@@ -662,7 +709,6 @@ public class InferGroupMembership : IInferOpcodes
         string joinTied;
         OpcodeValue join = BestShare(JoinOpcodeName, joinTests, joinHits, out joinVotes, out joinCount, out joinTied);
 
-        int joinLength = -1;
         List<uint> joinMissing = new List<uint>();
         for (int memberIndex = 0; memberIndex < members.Count; memberIndex++)
         {
@@ -671,14 +717,8 @@ public class InferGroupMembership : IInferOpcodes
             {
                 continue;
             }
-            if (member.OnNamedSession && member.IdCount >= JoinIdRepeats)
-            {
-                if (joinLength < 0)
-                {
-                    joinLength = member.Length;
-                }
-            }
-            else if (joinMissing.Count < ExampleCount)
+            bool joinHit = member.OnNamedSession && member.IdCount >= JoinIdRepeats;
+            if (!joinHit && joinMissing.Count < ExampleCount)
             {
                 joinMissing.Add(member.PacketIndex);
             }
@@ -687,7 +727,7 @@ public class InferGroupMembership : IInferOpcodes
         if (!join.Exists)
         {
             DebugLog.Write(LogChannel.InferenceDebug,
-                "InferGroupMembership.ScoreMembers: roster " + rosterWireValue + " has no join chosen, length not tested",
+                "InferGroupMembership.ScoreMembers: roster " + rosterWireValue + " has no join chosen",
                 LogLevel.Warn);
         }
 
@@ -702,8 +742,7 @@ public class InferGroupMembership : IInferOpcodes
                 continue;
             }
             leaderTests[memberEvent.WireValue] = leaderTests.GetValueOrDefault(memberEvent.WireValue) + 1;
-            bool lengthMatches = joinLength < 0 || memberEvent.Length == joinLength;
-            if (lengthMatches && memberEvent.ReachedNamed && memberEvent.NextRosterLeader)
+            if (memberEvent.ReachedNamed && memberEvent.NextRosterLeader)
             {
                 leaderHits[memberEvent.WireValue] = leaderHits.GetValueOrDefault(memberEvent.WireValue) + 1;
             }
@@ -730,8 +769,7 @@ public class InferGroupMembership : IInferOpcodes
                 continue;
             }
             leaveTests[memberEvent.WireValue] = leaveTests.GetValueOrDefault(memberEvent.WireValue) + 1;
-            bool lengthMatches = joinLength < 0 || memberEvent.Length == joinLength;
-            if (lengthMatches && !memberEvent.ReachedNamed)
+            if (!memberEvent.ReachedNamed)
             {
                 leaveHits[memberEvent.WireValue] = leaveHits.GetValueOrDefault(memberEvent.WireValue) + 1;
             }
@@ -748,9 +786,8 @@ public class InferGroupMembership : IInferOpcodes
         for (int eventIndex = 0; eventIndex < events.Count; eventIndex++)
         {
             MemberEvent memberEvent = events[eventIndex];
-            bool lengthMatches = joinLength < 0 || memberEvent.Length == joinLength;
-            bool leaderHit = lengthMatches && memberEvent.ReachedNamed && memberEvent.NextRosterLeader;
-            bool leaveHit = lengthMatches && !memberEvent.ReachedNamed;
+            bool leaderHit = memberEvent.ReachedNamed && memberEvent.NextRosterLeader;
+            bool leaveHit = !memberEvent.ReachedNamed;
             if (leader.Exists && memberEvent.WireValue == leader && !leaderHit
                 && leaderMissing.Count < ExampleCount)
             {
@@ -813,7 +850,7 @@ public class InferGroupMembership : IInferOpcodes
             Math.Min(leaderConfidence, leaveConfidence));
         proposal.Evidence = "roster " + rosterConfidence.ToString("F2") + ", join " + joinConfidence.ToString("F2")
             + ", leader " + leaderConfidence.ToString("F2") + ", leave " + leaveConfidence.ToString("F2")
-            + " | join length " + joinLength + " | group " + proposal.Confidence.ToString("F3");
+            + " | group " + proposal.Confidence.ToString("F3");
 
         DebugLog.Write(LogChannel.InferenceDebug,
             "InferGroupMembership.ScoreMembers: roster " + rosterWireValue + " join " + join + " leader " + leader

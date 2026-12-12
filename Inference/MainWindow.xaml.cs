@@ -183,6 +183,9 @@ public partial class MainWindow : Window
         DebugLog.AddHandler(LogSink.Aux4LogFile, aux4Handler);
         DebugLog.Route(LogChannel.InferenceDebug, LogSink.Aux4LogFile);
 
+        // Every Error message from any channel, routed or not; overwritten on each run
+        GlassDebugLogHandler errorHandler = new GlassDebugLogHandler("errors.log");
+        DebugLog.AddHandler(LogSink.ErrorLogfile, errorHandler);
 
         // The inference tab, just inference messages
         GlassConsoleLogHandler inferenceTabHandler = new GlassConsoleLogHandler(InferenceLogOutput, InferenceLogScroller);

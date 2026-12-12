@@ -64,14 +64,9 @@ public partial class BarMonitorWindow : Window
 
     private bool _boundaryFeedbackReported = false; // true when boundary feedback suppressed and logged
 
-    //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-    // IsPlaced
-    //
-    // True once the window has been moved over the bar monitor; false when the bar monitor was not found or the window
-    // could not be moved.
-    //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-    public bool IsPlaced { get; private set; } = false;
+    public bool IsPlaced { get; private set; } = false;         // If the window is on the bar monitor
     private readonly KeyboardOsdHost _keyboardOsdHost;
+    private readonly DiagnosticsDisplay _diagnosticsDisplay;
 
     //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
     // BarMonitorWindow (constructor)
@@ -82,6 +77,7 @@ public partial class BarMonitorWindow : Window
     {
         InitializeComponent();
         _keyboardOsdHost = new KeyboardOsdHost(CreateKeyboardDisplay);
+        _diagnosticsDisplay = new DiagnosticsDisplay(TileArea);
 
         // Temporary: a text tile with styled spans, aligned fixed text, a replaced line, a removed line and enough
         // lines to scroll, removed when real tiles exist.
@@ -243,6 +239,21 @@ public partial class BarMonitorWindow : Window
     }
 
     //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+    // DiagnosticsButton_Click
+    //
+    // Shows the diagnostics tile when it is hidden, and hides it when it is shown.
+    //
+    // sender:  The Diag button.
+    // e:       Event data, unused.
+    //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+    private void DiagnosticsButton_Click(object sender, RoutedEventArgs e)
+    {
+        bool shown = _diagnosticsDisplay.Toggle();
+        DebugLog.Write(LogChannel.UI, "BarMonitorWindow.DiagnosticsButton_Click: Diag button pressed, tile "
+            + (shown ? "shown." : "hidden."), defaultLoglevel);
+    }
+
+    //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
     // CreateKeyboardDisplay
     //
     // Creates the bar monitor keyboard OSD display for a keyboard device, drawn over the tile area when shown.  It is
@@ -270,6 +281,7 @@ public partial class BarMonitorWindow : Window
     protected override void OnClosed(EventArgs e)
     {
         _keyboardOsdHost.Close();
+        _diagnosticsDisplay.Close();
         DebugLog.Write(LogChannel.UI, "BarMonitorWindow.OnClosed: keyboard OSD host closed.", defaultLoglevel);
         base.OnClosed(e);
     }
