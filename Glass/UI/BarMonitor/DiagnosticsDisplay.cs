@@ -1,6 +1,7 @@
 ﻿using Glass.Controls;
 using Glass.Core;
 using Glass.Core.Logging;
+using Glass.Core.Signals;
 using Glass.Network.Protocol;
 using System.Diagnostics;
 using System.Windows.Threading;
@@ -10,10 +11,10 @@ namespace Glass;
 //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 // DiagnosticsDisplay
 //
-// Shows Glass's running statistics in a text tile on the bar monitor: the clock, the message counts from opcode
-// dispatch, the message counts of selected handlers, process and GC memory, and buffer pool usage.  The tile has a
-// fixed place in the tile grid and is shown as the grid's overlay.  While it is shown, its lines are refreshed once per
-// second; while it is hidden, nothing is read.  All members are called on the UI thread that owns the grid.
+// Shows Glass's running statistics in a text tile on the bar monitor: the message counts from opcode dispatch, the
+// message counts of selected handlers, process and GC memory, and buffer pool usage.  The tile has a fixed place in
+// the tile grid and replaces the tiles there when it is placed.  While it is placed, its lines are refreshed once per
+// second; while it is out of the grid, nothing is read.  All members are called on the UI thread that owns the grid.
 //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 public class DiagnosticsDisplay
 {
@@ -39,9 +40,10 @@ public class DiagnosticsDisplay
     //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
     // DiagnosticsDisplay (constructor)
     //
-    // Creates the text tile at its fixed place and the refresh timer.  The tile is not shown and the timer is stopped.
+    // Creates the text tile at its fixed place and the refresh timer, and subscribes to tile placement changes.  The
+    // tile is not placed and the timer is stopped.
     //
-    // grid:  The tile grid the tile is shown over.
+    // grid:  The tile grid the tile is placed in.
     //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
     public DiagnosticsDisplay(TileGrid grid)
     {
@@ -53,83 +55,81 @@ public class DiagnosticsDisplay
         _timer.Interval = RefreshInterval;
         _timer.Tick += OnTick;
 
+        GlassContext.SignalBus.Subscribe<SignalTilePlacementChange>(OnTilePlacementChange);
+
         DebugLog.Write(LogChannel.UI, "DiagnosticsDisplay: created at column " + TileOriginColumn + ", row "
-            + TileOriginRow + ", " + TileColumns + " by " + TileRows + " cells.", defaultLoglevel);
+            + TileOriginRow + ", " + TileColumns + " by " + TileRows + " cells, subscribed to tile placement changes.",
+            defaultLoglevel);
     }
 
     //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
     // Toggle
     //
-    // Takes the tile down and stops refreshing when it is the grid's overlay.  Otherwise fills the lines, shows the
-    // tile as the overlay, replacing any other overlay, and starts refreshing.
+    // Removes the tile from the grid when it is placed.  Otherwise places the tile at its fixed place, replacing any
+    // tiles there.
     //
-    // Returns true if the tile is shown afterward.
+    // Returns true if the tile is placed afterward.
     //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
     public bool Toggle()
     {
-        if (_grid.Overlay == _tile)
+        if (_grid.IsPlaced(_tile))
         {
-            _timer.Stop();
-            _grid.HideOverlay(_tile);
-            DebugLog.Write(LogChannel.UI, "DiagnosticsDisplay.Toggle: shown, now taken down.", defaultLoglevel);
+            _grid.Remove(_tile);
+            DebugLog.Write(LogChannel.UI, "DiagnosticsDisplay.Toggle: placed, now removed.", defaultLoglevel);
             return false;
         }
 
-        Refresh();
-        bool shown = _grid.ShowOverlay(_tile);
-        if (!shown)
+        bool placed = _grid.Place(_tile);
+        if (!placed)
         {
-            DebugLog.Write(LogChannel.UI, "DiagnosticsDisplay.Toggle: show request refused.", LogLevel.Error);
+            DebugLog.Write(LogChannel.UI, "DiagnosticsDisplay.Toggle: place request refused.", LogLevel.Warn);
             return false;
         }
 
-        _timer.Start();
-        DebugLog.Write(LogChannel.UI, "DiagnosticsDisplay.Toggle: shown, refreshing every "
-            + RefreshInterval.TotalSeconds + " seconds.", defaultLoglevel);
+        DebugLog.Write(LogChannel.UI, "DiagnosticsDisplay.Toggle: placed.", defaultLoglevel);
         return true;
     }
 
     //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
     // OnTick
     //
-    // Refreshes the lines while the tile is the grid's overlay.  When another overlay has replaced the tile, stops
-    // refreshing.
+    // Refreshes the lines.
     //
     // sender:  The refresh timer.
     // e:       Event data, unused.
     //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
     private void OnTick(object? sender, EventArgs e)
     {
-        if (_grid.Overlay != _tile)
-        {
-            _timer.Stop();
-            DebugLog.Write(LogChannel.UI, "DiagnosticsDisplay.OnTick: tile replaced by another overlay, refreshing "
-                + "stopped.", defaultLoglevel);
-            return;
-        }
-
         Refresh();
     }
 
     //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
     // Close
     //
-    // Ends the display's lifetime: stops refreshing and takes the tile down when it is the grid's overlay.
+    // Ends the display's lifetime: unsubscribes from tile placement changes, stops refreshing, and removes the tile
+    // when it is placed.
     //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
     public void Close()
     {
+        GlassContext.SignalBus.Unsubscribe<SignalTilePlacementChange>(OnTilePlacementChange);
         _timer.Stop();
         _timer.Tick -= OnTick;
-        bool taken = _grid.HideOverlay(_tile);
-        DebugLog.Write(LogChannel.UI, "DiagnosticsDisplay.Close: closed, tile " + (taken ? "taken down." : "was not shown."),
-            defaultLoglevel);
+
+        if (!_grid.IsPlaced(_tile))
+        {
+            DebugLog.Write(LogChannel.UI, "DiagnosticsDisplay.Close: closed, tile was not placed.", defaultLoglevel);
+            return;
+        }
+
+        _grid.Remove(_tile);
+        DebugLog.Write(LogChannel.UI, "DiagnosticsDisplay.Close: closed, tile removed.", defaultLoglevel);
     }
 
     //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
     // Refresh
     //
-    // Rewrites every line of the tile from the current statistics: the clock, the time since the last message, the
-    // dispatched and unhandled message counts, one line per watched opcode with its handler's message count, the
+    // Rewrites every line of the tile from the current statistics: the time since the last message, the dispatched
+    // and unhandled message counts, one line per watched opcode with its handler's message count, the
     // process peak working set, the GC heap size and collection counts, and one line per buffer pool size class.  A
     // watched opcode shows "no dispatcher" when opcode dispatch has not been created, and "no handler" when no handler
     // is registered for it.
@@ -137,9 +137,6 @@ public class DiagnosticsDisplay
     private void Refresh()
     {
         const double BytesPerMegabyte = 1024.0 * 1024.0;
-
-        _tile.SetLine("clock", new TextSpan("Clock: ", TextStyle.Dim),
-            new TextSpan(DateTime.Now.ToString("HH:mm:ss"), TextStyle.Normal));
 
         DateTime? lastMessage = NetworkStatistics.LastMessageTime;
         string lastText = "none";
@@ -193,5 +190,36 @@ public class DiagnosticsDisplay
                 new TextSpan("peak " + highWater + "/" + depth + " bufs, " + waits + " waits",
                     TextStyle.Normal));
         }
+    }
+
+    //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+    // OnTilePlacementChange
+    //
+    // Starts refreshing the lines when the tile is placed in the grid, and stops refreshing when the tile leaves the
+    // grid.  Changes to other tiles are ignored.
+    //
+    // signal:  The tile whose placement changed and whether it was placed.
+    //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+    private void OnTilePlacementChange(SignalTilePlacementChange signal)
+    {
+        if (signal.Tile != _tile)
+        {
+            DebugLog.Write(LogChannel.UI, "DiagnosticsDisplay.OnTilePlacementChange: '" + signal.Tile.TileType
+                + "' is not the diagnostics tile; ignored.", defaultLoglevel);
+            return;
+        }
+
+        if (signal.Placed)
+        {
+            Refresh();
+            _timer.Start();
+            DebugLog.Write(LogChannel.UI, "DiagnosticsDisplay.OnTilePlacementChange: placed, refreshing every "
+                + RefreshInterval.TotalSeconds + " seconds.", defaultLoglevel);
+            return;
+        }
+
+        _timer.Stop();
+        DebugLog.Write(LogChannel.UI, "DiagnosticsDisplay.OnTilePlacementChange: left the grid, refreshing stopped.",
+            defaultLoglevel);
     }
 }

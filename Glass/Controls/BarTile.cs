@@ -28,6 +28,7 @@ public class BarTile : ContentControl
     private Border? _mid = null;
     private Border? _core = null;
     private TextBlock? _title = null;
+    private bool _permanent = false;
 
     // The name of the tile type, for example "Healer".
     public string TileType { get; }
@@ -37,6 +38,20 @@ public class BarTile : ContentControl
     public uint Rows { get; }
     public uint OriginColumn { get; }       // the column of the top left cell for a tile
     public uint OriginRow { get; }          // the row of the top left cell
+
+    // True when the tile may not be replaced or covered by another tile.  Set once, when the tile is created.
+    public bool Permanent
+    {
+        get
+        {
+            return _permanent;
+        }
+        init
+        {
+            _permanent = value;
+            DebugLog.Write(LogChannel.UI, "BarTile.Permanent: '" + TileType + "' set to " + value + ".", defaultLoglevel);
+        }
+    }
 
     // The color scheme of the frame and title.
     public FrameScheme Scheme

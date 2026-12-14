@@ -75,10 +75,18 @@
                                   Click="DiagnosticsButton_Click"/>
         </StackPanel>
 
-        <!-- Temporary: outline marking the light bar's space until the light bar exists. -->
         <Border x:Name="LightBar" Grid.Column="1" Grid.Row="0"
                 BorderBrush="{StaticResource GlassCyanMidBrush}"
-                BorderThickness="{StaticResource GlassBorderThickness}"/>
+                BorderThickness="{StaticResource GlassBorderThickness}">
+            <Grid x:Name="ClockGrid"
+                  HorizontalAlignment="Right"
+                  VerticalAlignment="Center"
+                  Margin="{StaticResource GlassLightBarClockMargin}"
+                  TextElement.FontFamily="{StaticResource GlassLightBarClockFontFamily}"
+                  TextElement.FontWeight="{StaticResource GlassLightBarClockFontWeight}"
+                  TextElement.FontSize="{StaticResource GlassLightBarClockFontSize}"
+                  TextElement.Foreground="{StaticResource GlassGreenMidBrush}"/>
+        </Border>
  
         <controls:TileGrid x:Name="TileArea" Grid.Column="1" Grid.Row="1"/>
     </Grid>

@@ -82,7 +82,14 @@
     <!-- Tiles occupy one or more cells on the monitor.  These are sized to fit a 6x2 grid -->
     <sys:UInt32 x:Key="GlassTileGridColumns">6</sys:UInt32>
     <sys:UInt32 x:Key="GlassTileGridRows">2</sys:UInt32>
-
+    
+    <sys:Double x:Key="GlassLightBarClockFontSize">26</sys:Double>
+    <Thickness x:Key="GlassLightBarClockMargin">0,0,12,0</Thickness>
+    <FontWeight x:Key="GlassLightBarClockFontWeight">SemiBold</FontWeight>
+    <sys:Double x:Key="GlassLightBarClockDigitWidth">20</sys:Double>
+    <sys:Double x:Key="GlassLightBarClockSeparatorWidth">16</sys:Double>
+    <FontFamily x:Key="GlassLightBarClockFontFamily">pack://application:,,,/Fonts/#Orbitron</FontFamily>
+    
     <!-- Text tile rows.  Each row is a label followed by its value. -->
     <sys:Double x:Key="GlassTextRowFontSize">16</sys:Double>
     <Thickness x:Key="GlassTextRowMargin">0,0,0,2</Thickness>

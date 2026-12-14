@@ -22,7 +22,7 @@ namespace Inference.Identification;
 ///////////////////////////////////////////////////////////////////////////////////////////////
 public class InferGroupMembership : IInferOpcodes
 {
-    private const LogLevel defaultLoglevel = LogLevel.Info;
+    private const LogLevel defaultLoglevel = LogLevel.Trace;
 
     private const string RosterOpcodeName = "OP_Group_Roster";
     private const string JoinOpcodeName = "OP_Group_Join";

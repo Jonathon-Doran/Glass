@@ -67,17 +67,20 @@ public partial class BarMonitorWindow : Window
     public bool IsPlaced { get; private set; } = false;         // If the window is on the bar monitor
     private readonly KeyboardOsdHost _keyboardOsdHost;
     private readonly DiagnosticsDisplay _diagnosticsDisplay;
+    private readonly ClockDisplay _clockDisplay;
 
     //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
     // BarMonitorWindow (constructor)
     //
-    // Creates the window from its XAML and starts the host that draws keyboard OSDs as tiles in the tile area.
+    // Creates the window from its XAML, starts the host that draws keyboard OSDs as tiles in the tile area, creates the
+    // diagnostics display for the tile area, and starts the clock in the light bar.
     //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
     public BarMonitorWindow()
     {
         InitializeComponent();
         _keyboardOsdHost = new KeyboardOsdHost(CreateKeyboardDisplay);
         _diagnosticsDisplay = new DiagnosticsDisplay(TileArea);
+        _clockDisplay = new ClockDisplay(ClockGrid);
 
         // Temporary: a text tile with styled spans, aligned fixed text, a replaced line, a removed line and enough
         // lines to scroll, removed when real tiles exist.
@@ -106,7 +109,7 @@ public partial class BarMonitorWindow : Window
             new BarTile("Sessions", 1, 0, 1, 1, FrameScheme.Magenta),
             new BarTile("Wide", 1, 1, 2, 1, FrameScheme.Gold),
             new BarTile("Single", 3, 0, 1, 1, FrameScheme.Red),
-            new BarTile("Map", 4, 0, 2, 2, FrameScheme.Green),
+            new BarTile("Map", 4, 0, 2, 2, FrameScheme.Green) {Permanent = true },
             new BarTile("Overlap", 5, 1, 1, 1, FrameScheme.Red)
         };
         foreach (BarTile testTile in testTiles)
@@ -274,7 +277,7 @@ public partial class BarMonitorWindow : Window
     //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
     // OnClosed
     //
-    // Stops the keyboard OSD host and removes its tiles when the window closes.
+    // Stops the keyboard OSD host, the diagnostics display and the clock when the window closes.
     //
     // e:  Event data, passed on unchanged.
     //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -282,7 +285,9 @@ public partial class BarMonitorWindow : Window
     {
         _keyboardOsdHost.Close();
         _diagnosticsDisplay.Close();
-        DebugLog.Write(LogChannel.UI, "BarMonitorWindow.OnClosed: keyboard OSD host closed.", defaultLoglevel);
+        _clockDisplay.Close();
+        DebugLog.Write(LogChannel.UI, "BarMonitorWindow.OnClosed: keyboard OSD host, diagnostics display and clock "
+            + "closed.", defaultLoglevel);
         base.OnClosed(e);
     }
 

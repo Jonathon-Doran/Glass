@@ -1,4 +1,6 @@
-﻿using Glass.Core.Logging;
+﻿using Glass.Core;
+using Glass.Core.Logging;
+using Glass.Core.Signals;
 using System.Windows;
 using System.Windows.Controls;
 
@@ -8,9 +10,11 @@ namespace Glass.Controls;
 //
 // The bar monitor's tile area: A grid of equal cells whose number of columns and rows comes from the theme.  Each
 // tile occupies the cells given by its fixed origin and its span.  The grid records which tile occupies each cell
-// and which tiles are placed.  One tile at a time may be drawn as an overlay above the placed tiles; it is not recorded
-// in the cells, and the tiles it covers are collapsed while it is shown.  All members are called on the UI thread that
-// owns the grid.
+// and which tiles are placed.  Placing a tile removes the tiles that occupy its span; a removed tile stays out of the
+// grid until it is placed again.  A permanent tile is never replaced or covered.  Every placement and removal is
+// published on the signal bus.  One tile at a time may be drawn as an overlay above the placed tiles; it is not
+// recorded in the cells, and the tiles it covers are collapsed while it is shown.  All members are called on the UI
+// thread that owns the grid.
 //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 public class TileGrid : Grid
 {
@@ -86,10 +90,34 @@ public class TileGrid : Grid
     }
 
     //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+    // Overlaps
+    //
+    // Tests whether the spans of two tiles share any cell.
+    //
+    // first:   One tile.
+    // second:  The other tile.
+    //
+    // Returns true when the spans share at least one cell, false when they do not.
+    //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+    private static bool Overlaps(BarTile first, BarTile second)
+    {
+        bool overlaps = first.OriginColumn < second.OriginColumn + second.Columns
+            && second.OriginColumn < first.OriginColumn + first.Columns
+            && first.OriginRow < second.OriginRow + second.Rows
+            && second.OriginRow < first.OriginRow + first.Rows;
+        DebugLog.Write(LogChannel.UI, "TileGrid.Overlaps: '" + first.TileType + "' and '" + second.TileType + "' "
+            + (overlaps ? "overlap." : "do not overlap."), defaultLoglevel);
+        return overlaps;
+    }
+
+    //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
     // Place
     //
-    // Places a tile at its fixed origin, covering its span.  The request is refused, and nothing changes, when the tile
-    // is already placed, when its span extends past the grid, or when any cell of its span is occupied.
+    // Places a tile at its fixed origin, covering its span.  Every placed tile that occupies any cell of the span is
+    // removed first.  When an overlay covers any cell of the span, the tile starts collapsed and is shown again when
+    // the overlay is taken down.  The placement is published on the signal bus.  The request is refused, and nothing
+    // changes, when the tile is already placed, when its span extends past the grid, or when any cell of its span is
+    // occupied by a permanent tile.
     //
     // tile:  The tile to place.
     //
@@ -114,18 +142,37 @@ public class TileGrid : Grid
             return false;
         }
 
+        List<BarTile> occupants = new List<BarTile>();
         for (uint column = tile.OriginColumn; column < endColumn; column++)
         {
             for (uint row = tile.OriginRow; row < endRow; row++)
             {
                 BarTile? occupant = _cells[column, row];
-                if (occupant != null)
+                if (occupant == null)
+                {
+                    continue;
+                }
+
+                if (occupant.Permanent)
                 {
                     DebugLog.Write(LogChannel.UI, "TileGrid.Place: '" + tile.TileType + "' refused; the cell at column "
-                        + column + ", row " + row + " is occupied by '" + occupant.TileType + "'.", LogLevel.Warn);
+                        + column + ", row " + row + " is occupied by permanent tile '" + occupant.TileType + "'.",
+                        LogLevel.Warn);
                     return false;
                 }
+
+                if (!occupants.Contains(occupant))
+                {
+                    occupants.Add(occupant);
+                }
             }
+        }
+
+        foreach (BarTile occupant in occupants)
+        {
+            DebugLog.Write(LogChannel.UI, "TileGrid.Place: '" + occupant.TileType + "' replaced by '" + tile.TileType
+                + "'.", defaultLoglevel);
+            Remove(occupant);
         }
 
         for (uint column = tile.OriginColumn; column < endColumn; column++)
@@ -141,17 +188,33 @@ public class TileGrid : Grid
         Grid.SetRow(tile, (int)tile.OriginRow);
         Grid.SetColumnSpan(tile, (int)tile.Columns);
         Grid.SetRowSpan(tile, (int)tile.Rows);
+
+        if (Overlay != null && Overlaps(tile, Overlay))
+        {
+            tile.Visibility = Visibility.Collapsed;
+            _coveredTiles.Add(tile);
+            DebugLog.Write(LogChannel.UI, "TileGrid.Place: '" + tile.TileType + "' collapsed under overlay '"
+                + Overlay.TileType + "'.", defaultLoglevel);
+        }
+        else
+        {
+            tile.Visibility = Visibility.Visible;
+        }
+
         Children.Add(tile);
         DebugLog.Write(LogChannel.UI, "TileGrid.Place: '" + tile.TileType + "' placed at column " + tile.OriginColumn
-            + ", row " + tile.OriginRow + ", " + tile.Columns + " by " + tile.Rows + " cells.", defaultLoglevel);
+            + ", row " + tile.OriginRow + ", " + tile.Columns + " by " + tile.Rows + " cells, " + occupants.Count
+            + " tile(s) replaced.", defaultLoglevel);
+        GlassContext.SignalBus.Publish(new SignalTilePlacementChange(tile, true));
         return true;
     }
 
     //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
     // Remove
     //
-    // Removes a placed tile from the grid and clears the cells it covered.  When the tile is not placed, nothing
-    // changes.
+    // Removes a placed tile from the grid and clears the cells it covered.  When the overlay had collapsed the tile, the
+    // tile is no longer remembered as covered.  The removal is published on the signal bus.  When the tile is not
+    // placed, nothing changes.
     //
     // tile:  The tile to remove.
     //
@@ -176,11 +239,35 @@ public class TileGrid : Grid
             }
         }
 
+        if (_coveredTiles.Remove(tile))
+        {
+            DebugLog.Write(LogChannel.UI, "TileGrid.Remove: '" + tile.TileType + "' was covered by the overlay; no longer "
+                + "remembered as covered.", defaultLoglevel);
+        }
+
         _tiles.Remove(tile);
         Children.Remove(tile);
         DebugLog.Write(LogChannel.UI, "TileGrid.Remove: '" + tile.TileType + "' removed from column "
             + tile.OriginColumn + ", row " + tile.OriginRow + ".", defaultLoglevel);
+        GlassContext.SignalBus.Publish(new SignalTilePlacementChange(tile, false));
         return true;
+    }
+
+    //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+    // IsPlaced
+    //
+    // Reports whether a tile is placed in the grid.
+    //
+    // tile:  The tile to look for.
+    //
+    // Returns true when the tile is placed, false when it is not.
+    //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+    public bool IsPlaced(BarTile tile)
+    {
+        bool placed = _tiles.Contains(tile);
+        DebugLog.Write(LogChannel.UI, "TileGrid.IsPlaced: '" + tile.TileType + "' is "
+            + (placed ? "placed." : "not placed."), defaultLoglevel);
+        return placed;
     }
 
     //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -189,8 +276,8 @@ public class TileGrid : Grid
     // Draws a tile above the placed tiles at its fixed origin, covering its span, without recording it in the cells.
     // Every placed tile that covers any cell of the span is collapsed entirely and remembered.  When a different
     // overlay is shown, it is taken down first, so only the most recent overlay is shown.  When the tile is already the
-    // overlay, nothing changes.  The request is refused when the tile is placed in the grid or its span extends past
-    // the grid.
+    // overlay, nothing changes.  The request is refused, and nothing changes, when the tile is placed in the grid, its
+    // span extends past the grid, or its span covers any cell of a permanent tile.
     //
     // overlay:  The tile to draw over the grid.
     //
@@ -222,6 +309,16 @@ public class TileGrid : Grid
             return false;
         }
 
+        foreach (BarTile tile in _tiles)
+        {
+            if (tile.Permanent && Overlaps(tile, overlay))
+            {
+                DebugLog.Write(LogChannel.UI, "TileGrid.ShowOverlay: '" + overlay.TileType
+                    + "' refused; it would cover permanent tile '" + tile.TileType + "'.", LogLevel.Warn);
+                return false;
+            }
+        }
+
         if (Overlay != null)
         {
             DebugLog.Write(LogChannel.UI, "TileGrid.ShowOverlay: '" + Overlay.TileType + "' replaced by '"
@@ -231,9 +328,7 @@ public class TileGrid : Grid
 
         foreach (BarTile tile in _tiles)
         {
-            bool overlaps = tile.OriginColumn < endColumn && overlay.OriginColumn < tile.OriginColumn + tile.Columns
-                && tile.OriginRow < endRow && overlay.OriginRow < tile.OriginRow + tile.Rows;
-            if (!overlaps)
+            if (!Overlaps(tile, overlay))
             {
                 continue;
             }
