@@ -189,8 +189,8 @@ public class DiagnosticsDisplay
                 continue;
             }
 
-            _tile.SetLine("pool:" + classIndex, new TextSpan(size + " B: ", TextStyle.Dim),
-                new TextSpan("peak " + highWater + " of " + depth + " buffers, " + waits + " waits",
+            _tile.SetLine("pool:" + classIndex, new TextSpan(size + ": ", TextStyle.Dim),
+                new TextSpan("peak " + highWater + "/" + depth + " bufs, " + waits + " waits",
                     TextStyle.Normal));
         }
     }
