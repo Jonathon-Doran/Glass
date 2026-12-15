@@ -68,6 +68,7 @@ public partial class BarMonitorWindow : Window
     private readonly KeyboardOsdHost _keyboardOsdHost;
     private readonly DiagnosticsDisplay _diagnosticsDisplay;
     private readonly ClockDisplay _clockDisplay;
+    private readonly HealingDisplay _healingDisplay;
 
     //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
     // BarMonitorWindow (constructor)
@@ -81,6 +82,7 @@ public partial class BarMonitorWindow : Window
         _keyboardOsdHost = new KeyboardOsdHost(CreateKeyboardDisplay);
         _diagnosticsDisplay = new DiagnosticsDisplay(TileArea);
         _clockDisplay = new ClockDisplay(ClockGrid);
+        _healingDisplay = new HealingDisplay(TileArea);
 
         // Temporary: a text tile with styled spans, aligned fixed text, a replaced line, a removed line and enough
         // lines to scroll, removed when real tiles exist.
@@ -257,6 +259,21 @@ public partial class BarMonitorWindow : Window
     }
 
     //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+    // HealingButton_Click
+    //
+    // Places the healing tile when it is not placed, and removes it when it is.
+    //
+    // sender:  The Heal button.
+    // e:       Event data, unused.
+    //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+    private void HealingButton_Click(object sender, RoutedEventArgs e)
+    {
+        bool placed = _healingDisplay.Toggle();
+        DebugLog.Write(LogChannel.UI, "BarMonitorWindow.HealingButton_Click: Heal button pressed, tile "
+            + (placed ? "placed." : "removed."), defaultLoglevel);
+    }
+
+    //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
     // CreateKeyboardDisplay
     //
     // Creates the bar monitor keyboard OSD display for a keyboard device, drawn over the tile area when shown.  It is
@@ -277,7 +294,7 @@ public partial class BarMonitorWindow : Window
     //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
     // OnClosed
     //
-    // Stops the keyboard OSD host, the diagnostics display and the clock when the window closes.
+    // Stops the keyboard OSD host, the diagnostics display, the healing display and the clock when the window closes.
     //
     // e:  Event data, passed on unchanged.
     //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -285,9 +302,10 @@ public partial class BarMonitorWindow : Window
     {
         _keyboardOsdHost.Close();
         _diagnosticsDisplay.Close();
+        _healingDisplay.Close();
         _clockDisplay.Close();
-        DebugLog.Write(LogChannel.UI, "BarMonitorWindow.OnClosed: keyboard OSD host, diagnostics display and clock "
-            + "closed.", defaultLoglevel);
+        DebugLog.Write(LogChannel.UI, "BarMonitorWindow.OnClosed: keyboard OSD host, diagnostics display, healing "
+            + "display and clock closed.", defaultLoglevel);
         base.OnClosed(e);
     }
 

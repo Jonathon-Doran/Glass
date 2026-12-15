@@ -1,4 +1,5 @@
-﻿using Glass.Core;
+﻿using Glass.Agents.Healing;
+using Glass.Core;
 using Glass.Core.Logging;
 using Glass.Data.Models;
 using Glass.Data.Reference;
@@ -15,12 +16,21 @@ namespace Glass.Network.Handlers;
 ///////////////////////////////////////////////////////////////////////////////////////////////
 public class HandleSpellAction : OpcodeHandler
 {
+    private const LogLevel defaultLoglevel = LogLevel.Trace;
     private readonly CollectionHandle _collectionHandle;
     private readonly GateDefinitionHandle _top_level_gate;
 
     private readonly SlotId _spellGemSlot;
     private readonly SlotId _spellIDSlot;
     private readonly SlotId _actionSlot;
+
+    private readonly HashSet<uint> _unknownActionsReported = new HashSet<uint>();   // unknown actions already logged
+
+    // Action codes
+    private const uint MemorizeAction = 1;      // a spell is placed in the gem
+    private const uint ReadyAction = 2;         // the gem becomes ready to cast
+    private const uint ForgetAction = 3;        // the spell is removed from the gem
+    private const uint CastAction = 4;          // seen after the gem's spell is cast
 
     ///////////////////////////////////////////////////////////////////////////////////////////////
     // HandleSpellAction  (constructor)
@@ -104,7 +114,11 @@ public class HandleSpellAction : OpcodeHandler
     ///////////////////////////////////////////////////////////////////////////////////////////////
     // HandleZoneToClient
     //
-    // Processes zone-to-client traffic
+    // Processes the server's confirmation of a spell gem action.  A memorize places the spell in
+    // the character's gem and a forget clears the gem; when the gem changes, the healing
+    // coordinator is told.  Ready and after-cast actions do not change the gem.  An unknown
+    // action is logged the first time it is seen.  The wire slot is used directly as the gem
+    // index.
     //
     // data:      The application payload
     // metadata:  Packet metadata (timestamp, source/dest)
@@ -120,18 +134,68 @@ public class HandleSpellAction : OpcodeHandler
             return;
         }
 
+        uint spellGem;
+        uint spellID;
+        uint action;
         try
         {
             GateHandle rootGate = _extractor.Extract(_top_level_gate, data);
 
-            uint spellGem = _extractor.GetUIntAt(_spellGemSlot);
-            uint spellID = _extractor.GetUIntAt(_spellIDSlot);
-            uint action = _extractor.GetUIntAt(_actionSlot);
+            spellGem = _extractor.GetUIntAt(_spellGemSlot);
+            spellID = _extractor.GetUIntAt(_spellIDSlot);
+            action = _extractor.GetUIntAt(_actionSlot);
         }
         finally
         {
             _extractor.Release();
         }
+
+        if (action == ReadyAction || action == CastAction)
+        {
+            DebugLog.Write(LogChannel.Opcodes, "HandleSpellAction.HandleZoneToClient: '" + character.Name
+                + "' action " + action + " on slot " + spellGem + "; gem unchanged.", defaultLoglevel);
+            return;
+        }
+
+        if (action != MemorizeAction && action != ForgetAction)
+        {
+            if (_unknownActionsReported.Add(action))
+            {
+                DebugLog.Write(LogChannel.Opcodes, "HandleSpellAction.HandleZoneToClient: unknown action " + action
+                    + " from '" + character.Name + "' on slot " + spellGem + ", spell " + spellID + "; ignored.",
+                    LogLevel.Warn);
+            }
+
+            return;
+        }
+
+        if (spellGem >= character.SpellGems.Length)
+        {
+            DebugLog.Write(LogChannel.Opcodes, "HandleSpellAction.HandleZoneToClient: '" + character.Name
+                + "' slot " + spellGem + " is outside its " + character.SpellGems.Length + " gems; action " + action
+                + " ignored.", LogLevel.Error);
+            return;
+        }
+
+        SpellId previous = character.SpellGems[spellGem];
+        SpellId next = SpellId.None;
+        if (action == MemorizeAction)
+        {
+            next = (SpellId)spellID;
+        }
+
+        if (previous == next)
+        {
+            DebugLog.Write(LogChannel.Opcodes, "HandleSpellAction.HandleZoneToClient: '" + character.Name
+                + "' slot " + spellGem + " already holds " + next + "; unchanged.", defaultLoglevel);
+            return;
+        }
+
+        character.SpellGems[spellGem] = next;
+        DebugLog.Write(LogChannel.Opcodes, "HandleSpellAction.HandleZoneToClient: '" + character.Name + "' slot "
+            + spellGem + " changed from " + SpellCatalog.Instance.LookupSpell(previous) + " to "
+            + SpellCatalog.Instance.LookupSpell(next) + ".", defaultLoglevel);
+        HealingCoordinator.Instance.OnSpellGemsChanged(character.EntityId);
     }
 
     ///////////////////////////////////////////////////////////////////////////////////////////////

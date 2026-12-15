@@ -14,6 +14,15 @@ public static class LoadoutAdvisor
 {
     private const LogLevel defaultLoglevel = LogLevel.Trace;
 
+    // Why a spell was not measured as a castable heal.
+    private enum HealRejection
+    {
+        None,
+        NotCastable,
+        SelfOnly,
+        NotHealing
+    }
+
     ///////////////////////////////////////////////////////////////////////////////////////////
     // RankHeals
     //
@@ -153,6 +162,116 @@ public static class LoadoutAdvisor
     }
 
     ///////////////////////////////////////////////////////////////////////////////////////////
+    // MeasureCastableHeal
+    //
+    // Measures one spell as a heal for a caster of a given class and level.  The spell is
+    // rejected when the class cannot cast it at that level, when it is Self only, or when it
+    // has no healing effect.
+    //
+    // record:      The spell to measure.
+    // casterClass: The caster's class.
+    // classIndex:  The caster's class as an index into the spell's class levels.
+    // level:       The caster's level.
+    // rejection:   Receives the reason the spell was rejected, or None when it was measured.
+    //
+    // Returns the heal's measurements, or null when the spell was rejected.
+    ///////////////////////////////////////////////////////////////////////////////////////////
+    private static HealSpellStats? MeasureCastableHeal(SpellRecord record, EQClass casterClass, uint classIndex,
+        uint level, out HealRejection rejection)
+    {
+        byte classLevel = record.ClassLevels[classIndex];
+        if (classLevel == SpellRecord.LevelUnusable || classLevel > level)
+        {
+            rejection = HealRejection.NotCastable;
+            DebugLog.Write(LogChannel.Healing, "LoadoutAdvisor.MeasureCastableHeal: '" + record.Name + "' (" +
+                record.Id + ") not castable by " + casterClass + " at level " + level, defaultLoglevel);
+            return null;
+        }
+
+        if (record.TargetType == SpellTargetType.Self)
+        {
+            rejection = HealRejection.SelfOnly;
+            DebugLog.Write(LogChannel.Healing, "LoadoutAdvisor.MeasureCastableHeal: '" + record.Name + "' (" +
+                record.Id + ") is Self only", defaultLoglevel);
+            return null;
+        }
+
+        HealSpellStats? stats = HealSpellStats.Measure(record, level);
+        if (stats == null)
+        {
+            rejection = HealRejection.NotHealing;
+            DebugLog.Write(LogChannel.Healing, "LoadoutAdvisor.MeasureCastableHeal: '" + record.Name + "' (" +
+                record.Id + ") has no healing effect", defaultLoglevel);
+            return null;
+        }
+
+        rejection = HealRejection.None;
+        return stats;
+    }
+
+    ///////////////////////////////////////////////////////////////////////////////////////////
+    // TryCountHeals
+    //
+    // Counts the spells in a list that a character can cast as heals at its level.  A spell
+    // counts when it is in the spell catalog, castable by the character's class at its level,
+    // not Self only, and has a healing effect.  A character with no level, or a class with no
+    // spell levels, cannot be evaluated.
+    //
+    // character:  The character whose class and level decide what it can cast.
+    // spells:     The spells to examine, such as the spellbook or the memorized gems.
+    // count:      Receives the number of castable heals; 0 when the character cannot be
+    //             evaluated.
+    //
+    // Returns true when the character was evaluated, false when it could not be.
+    ///////////////////////////////////////////////////////////////////////////////////////////
+    public static bool TryCountHeals(Character character, SpellId[] spells, out uint count)
+    {
+        count = 0;
+
+        if (character.Level.HasValue == false)
+        {
+            DebugLog.Write(LogChannel.Healing, "LoadoutAdvisor.TryCountHeals: '" + character.Name +
+                "' has no level; not evaluated", LogLevel.Warn);
+            return false;
+        }
+
+        uint level = character.Level.Value;
+        uint classValue = (uint)character.Class;
+        if (classValue == 0 || classValue > SpellRecord.ClassCount)
+        {
+            DebugLog.Write(LogChannel.Healing, "LoadoutAdvisor.TryCountHeals: '" + character.Name +
+                "' class value " + classValue + " is outside the spell class levels; not evaluated", LogLevel.Warn);
+            return false;
+        }
+
+        uint classIndex = classValue - 1;
+        uint missing = 0;
+
+        foreach (SpellId spellId in spells)
+        {
+            if (SpellCatalog.Instance.TryGet(spellId, out SpellRecord? record) == false)
+            {
+                missing++;
+                DebugLog.Write(LogChannel.Healing, "LoadoutAdvisor.TryCountHeals: '" + character.Name +
+                    "' spell " + spellId + " is not in the spell catalog; skipped", defaultLoglevel);
+                continue;
+            }
+
+            HealSpellStats? stats = MeasureCastableHeal(record, character.Class, classIndex, level,
+                out HealRejection rejection);
+            if (stats != null)
+            {
+                count++;
+            }
+        }
+
+        DebugLog.Write(LogChannel.Healing, "LoadoutAdvisor.TryCountHeals: '" + character.Name + "' " +
+            spells.Length + " spells examined, " + missing + " not in catalog, " + count + " castable heals",
+            defaultLoglevel);
+        return true;
+    }
+
+    ///////////////////////////////////////////////////////////////////////////////////////////
     // CollectHeals
     //
     // Builds the list of heal spells worth considering from a character's spellbook.  A spell
@@ -218,27 +337,23 @@ public static class LoadoutAdvisor
                 continue;
             }
 
-            byte classLevel = record.ClassLevels[classIndex];
-            if (classLevel == SpellRecord.LevelUnusable || classLevel > level)
-            {
-                notCastable++;
-                DebugLog.Write(LogChannel.Healing, "LoadoutAdvisor.CollectHeals: '" + record.Name + "' (" +
-                    record.Id + ") not castable by " + character.Class + " at level " + level, defaultLoglevel);
-                continue;
-            }
-
-            if (record.TargetType == SpellTargetType.Self)
-            {
-                selfOnly++;
-                DebugLog.Write(LogChannel.Healing, "LoadoutAdvisor.CollectHeals: '" + record.Name + "' (" +
-                    record.Id + ") is Self only", defaultLoglevel);
-                continue;
-            }
-
-            HealSpellStats? stats = HealSpellStats.Measure(record, level);
+            HealSpellStats? stats = MeasureCastableHeal(record, character.Class, classIndex, level,
+                out HealRejection rejection);
             if (stats == null)
             {
-                notHealing++;
+                if (rejection == HealRejection.NotCastable)
+                {
+                    notCastable++;
+                }
+                else if (rejection == HealRejection.SelfOnly)
+                {
+                    selfOnly++;
+                }
+                else
+                {
+                    notHealing++;
+                }
+
                 continue;
             }
 

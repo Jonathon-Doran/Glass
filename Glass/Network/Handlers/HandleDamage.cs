@@ -31,7 +31,7 @@ public class HandleDamage : OpcodeHandler
     private readonly SlotId _spellId_Slot;
     private readonly SlotId _attackerLevel_Slot;
     private readonly SlotId _unknown1_Slot;
-    private readonly SlotId _unknown2_Slot;
+    private readonly SlotId _heading_Slot;
     private readonly SlotId _skill_Slot;
 
     ///////////////////////////////////////////////////////////////////////////////////////////////
@@ -67,7 +67,7 @@ public class HandleDamage : OpcodeHandler
         _spellId_Slot = _registry.IndexOfField(_collectionHandle, "SpellId");
         _attackerLevel_Slot = _registry.IndexOfField(_collectionHandle, "AttackerLevel");
         _unknown1_Slot = _registry.IndexOfField(_collectionHandle, "Unknown_1");
-        _unknown2_Slot = _registry.IndexOfField(_collectionHandle, "Unknown_2");
+        _heading_Slot = _registry.IndexOfField(_collectionHandle, "Unknown_2");
         _skill_Slot = _registry.IndexOfField(_collectionHandle, "Skill");
     }
 
@@ -116,9 +116,9 @@ public class HandleDamage : OpcodeHandler
 
             SpawnId targetId = (SpawnId)_extractor.GetUIntAt(_targetId_Slot);
             SpawnId attackerId = (SpawnId)_extractor.GetUIntAt(_attackerId_Slot);
-            uint damage = _extractor.GetUIntAt(_damage_Slot);
+            int damage = _extractor.GetIntAt(_damage_Slot);
             uint flags = _extractor.GetUIntAt(_flags_Slot);
-            SpellId spellId = (SpellId)_extractor.GetUIntAt(_spellId_Slot);
+            SpellId spellId = (SpellId) _extractor.GetUIntAt(_spellId_Slot);
             uint skillId = _extractor.GetUIntAt(_skill_Slot);
 
             if (metadata.Session == null)
@@ -151,7 +151,7 @@ public class HandleDamage : OpcodeHandler
                     + metadata.Timestamp.ToString("HH:mm:ss.fff") + "," + zoneId + ","
                     + "0x" + targetId.Value.ToString("X4") + "," + targetName + ","
                     + "0x" + attackerId.Value.ToString("X4") + "," + attackerName + ","
-                    + metadata.CharacterName + "," + (int)damage + ",0x" + flags.ToString("X2") + "," + spellId
+                    + metadata.CharacterName + "," + damage + ",0x" + flags.ToString("X2") + "," + spellId
                     + ",0x" + skillId.ToString("X4"), LogLevel.Info);
              }
 
@@ -212,7 +212,7 @@ public class HandleDamage : OpcodeHandler
 
             SpawnId targetId = (SpawnId)_extractor.GetUIntAt(_targetId_Slot);
             SpawnId attackerId = (SpawnId)_extractor.GetUIntAt(_attackerId_Slot);
-            uint damage = _extractor.GetUIntAt(_damage_Slot);
+            int damage = _extractor.GetIntAt(_damage_Slot);
             SpellId spellId = (SpellId) _extractor.GetUIntAt(_spellId_Slot);
             float unknown_1 = _extractor.GetFloatAt(_unknown1_Slot);
             uint skillId = _extractor.GetUIntAt(_skill_Slot);
@@ -225,13 +225,15 @@ public class HandleDamage : OpcodeHandler
 
             FieldNodes.AddLabeledNode(_extractor, _attackerId_Slot, "Attacker: " + attackerName + " (" +
                     attackerId + ", 0x" + attackerId.Value.ToString("X4") + ")", root);
-            FieldNodes.AddUIntNode(_extractor, _damage_Slot, "Damage", root, "D");
+            FieldNodes.AddIntNode(_extractor, _damage_Slot, "Damage", root, "D");
             FieldNodes.AddUIntNode(_extractor, _flags_Slot, "Flags", root, "X2");
             string spellName = SpellCatalog.Instance.LookupSpell(spellId);
-            FieldNodes.AddLabeledNode(_extractor, _spellId_Slot, "Spell: " + spellName + " (" + spellId.Value.ToString() + ")", root);
+            FieldNodes.AddLabeledNode(_extractor, _spellId_Slot, "Spell: " + spellName + " (" + ((int) (spellId.Value)).ToString() + ")", root);
             FieldNodes.AddUIntNode(_extractor, _attackerLevel_Slot, "Attacker Level", root, "D");
             FieldNodes.AddFloatNode(_extractor, _unknown1_Slot, "Unknown 1", root, "F2");
-            FieldNodes.AddFloatNode(_extractor, _unknown2_Slot, "Unknown 2", root, "F2");
+
+            float heading = _extractor.GetFloatAt(_heading_Slot) / 512.0f * 360.0f;
+            FieldNodes.AddLabeledNode(_extractor, _heading_Slot, "Attacker Heading: " + heading.ToString("F2") + " deg", root);
             string skillName = Skills.GetSkillName(skillId);
             FieldNodes.AddLabeledNode(_extractor, _skill_Slot, "Skill: " + skillName + " (0x" + skillId.ToString("X4") + ")", root);
         }
