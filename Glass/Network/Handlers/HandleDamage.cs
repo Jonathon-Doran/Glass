@@ -119,7 +119,7 @@ public class HandleDamage : OpcodeHandler
             int damage = _extractor.GetIntAt(_damage_Slot);
             uint flags = _extractor.GetUIntAt(_flags_Slot);
             SpellId spellId = (SpellId) _extractor.GetUIntAt(_spellId_Slot);
-            uint skillId = _extractor.GetUIntAt(_skill_Slot);
+            EQSkill skillId = (EQSkill)_extractor.GetUIntAt(_skill_Slot);
 
             if (metadata.Session == null)
             {
@@ -143,7 +143,7 @@ public class HandleDamage : OpcodeHandler
 
             DebugLog.Write(LogChannel.Opcodes, "HandleDamage.HandleZoneToClient: " + attackerName + " damaged '"
                 + targetName + "' for " + damage + ", flags 0x" + flags.ToString("X2") + ", spell " + spellId
-                + ", skill 0x" + skillId.ToString("X4"), LogLevel.Trace);
+                + ", skill 0x" + ((uint)skillId).ToString("X4"), LogLevel.Trace);
 
             if (DataLogDamage)
             {
@@ -152,8 +152,8 @@ public class HandleDamage : OpcodeHandler
                     + "0x" + targetId.Value.ToString("X4") + "," + targetName + ","
                     + "0x" + attackerId.Value.ToString("X4") + "," + attackerName + ","
                     + metadata.CharacterName + "," + damage + ",0x" + flags.ToString("X2") + "," + spellId
-                    + ",0x" + skillId.ToString("X4"), LogLevel.Info);
-             }
+                    + ",0x" + ((uint)skillId).ToString("X4"), LogLevel.Info);
+            }
 
             if ((flags & 0x10) != 0)
             {
@@ -225,7 +225,7 @@ public class HandleDamage : OpcodeHandler
             int damage = _extractor.GetIntAt(_damage_Slot);
             SpellId spellId = (SpellId) _extractor.GetUIntAt(_spellId_Slot);
             float unknown_1 = _extractor.GetFloatAt(_unknown1_Slot);
-            uint skillId = _extractor.GetUIntAt(_skill_Slot);
+            EQSkill skillId = (EQSkill)_extractor.GetUIntAt(_skill_Slot);
 
             targetName = ZoneRepository.Instance.LookupSpawnName(zoneId, targetId);
             attackerName = ZoneRepository.Instance.LookupSpawnName(zoneId, attackerId);
@@ -245,7 +245,8 @@ public class HandleDamage : OpcodeHandler
             float heading = _extractor.GetFloatAt(_heading_Slot) / 512.0f * 360.0f;
             FieldNodes.AddLabeledNode(_extractor, _heading_Slot, "Attacker Heading: " + heading.ToString("F2") + " deg", root);
             string skillName = Skills.GetSkillName(skillId);
-            FieldNodes.AddLabeledNode(_extractor, _skill_Slot, "Skill: " + skillName + " (0x" + skillId.ToString("X4") + ")", root);
+            FieldNodes.AddLabeledNode(_extractor, _skill_Slot, "Skill: " + skillName + 
+                " (0x" + ((uint)skillId).ToString("X4") + ")", root);
         }
         finally
         {

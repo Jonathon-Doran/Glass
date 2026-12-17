@@ -736,8 +736,8 @@ public class HandleInventory : OpcodeHandler
         record.Unknown_27 = _extractor.GetUIntAt(_Field_26_Slot);                               // 27
         record.Unknown_28 = _extractor.GetUIntAt(_Field_27_Slot);                               // 28
         record.ItemType2 = (byte)_extractor.GetUIntAt(_Item_Type2_Slot);                        // 29
-        record.Name = _extractor.GetStringAt(_Item_Name_Slot, data);                                  // 30
-        record.Lore = _extractor.GetStringAt(_Item_Lore_Slot, data);                                  // 31
+        record.Name = _extractor.GetStringAt(_Item_Name_Slot, data);                            // 30
+        record.Lore = _extractor.GetStringAt(_Item_Lore_Slot, data);                            // 31
         record.IT_File = _extractor.GetUIntAt(_ITFile_Slot);                                    // 32
         record.Unknown_33 = _extractor.GetUIntAt(_DF_4_Slot);                                   // 33
         record.Id = (ItemId)_extractor.GetUIntAt(_Item_ID_Slot);                                // 34
@@ -776,7 +776,7 @@ public class HandleInventory : OpcodeHandler
         record.Deity = _extractor.GetUIntAt(_Deity_Slot);                                       // 69
         record.Skill_Percent_Chance = _extractor.GetUIntAt(_Skill_Percent_Change_Slot);         // 70
         record.Skill_Max_Change = _extractor.GetUIntAt(_Skill_Max_Change_Slot);                 // 71
-        record.Skill_ID = _extractor.GetUIntAt(_Skill_Slot);                                    // 72
+        record.Skill_ID = (EQSkill)_extractor.GetUIntAt(_Skill_Slot);                           // 72                         // 72                                  // 72
         record.Unknown_73 = _extractor.GetUIntAt(_Field_124_Slot);                              // 73
         record.Unknown_74 = _extractor.GetUIntAt(_Field_128_Slot);                              // 74
         record.Unknown_75 = _extractor.GetUIntAt(_Field_12C_Slot);                              // 75
@@ -1220,7 +1220,9 @@ public class HandleInventory : OpcodeHandler
         FieldNodes.AddStringNode(_extractor, _Item_Lore_Slot, data, "Lore", itemNode);
         FieldNodes.AddStringNode(_extractor, _Item_String_Slot, data, "ID String", itemNode);
         FieldNodes.AddUIntNode(_extractor, _Item_ID_Slot, "ID", itemNode, "D");
-        FieldNodes.AddUIntNode(_extractor, _Item_Type1_Slot, "Item_Type", itemNode, "D");
+        ItemType itemType = (ItemType)_extractor.GetUIntAt(_Item_Type1_Slot);
+        FieldNodes.AddLabeledNode(_extractor, _Item_Type1_Slot, "Item Type: " + itemType.ToDisplayString() + 
+            " (" + (uint)itemType + ")", itemNode);
         FieldNodes.AddUIntNode(_extractor, _Item_Type2_Slot, "Item Type2", itemNode);
 
         FieldDisplayNode locationSubtree = new FieldDisplayNode("Item Location");
@@ -1332,7 +1334,7 @@ public class HandleInventory : OpcodeHandler
         FieldNodes.AddUIntNode(_extractor, _Lore_Group_Slot, "Lore Group", itemNode, "X");
 
 
-        uint skillID = _extractor.GetUIntAt(_Skill_Slot);
+        EQSkill skillID = (EQSkill)_extractor.GetUIntAt(_Skill_Slot);
 
         FieldNodes.AddLabeledNode(_extractor, _Skill_Slot, "Skill: " + Skills.GetSkillName(skillID), itemNode);
         FieldNodes.AddUIntNode(_extractor, _Skill_Percent_Change_Slot, "Skill Percent Change", itemNode, "D");

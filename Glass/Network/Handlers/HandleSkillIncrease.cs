@@ -68,7 +68,8 @@ public class HandleSkillIncrease : OpcodeHandler
     ///////////////////////////////////////////////////////////////////////////////////////////////
     // HandleClientToZone
     //
-    // Processes client-to-zone traffic
+    // Writes a skill's new value into the character's skill values, and recalculates the character's mitigation when
+    // the skill is Defense.  A skill id beyond the character's skill values is not written.
     //
     // data:      The application payload
     // metadata:  Packet metadata (timestamp, source/dest)
@@ -87,8 +88,24 @@ public class HandleSkillIncrease : OpcodeHandler
         try
         {
             GateHandle rootGate = _extractor.Extract(_top_level_gate, data);
-            uint skillId = _extractor.GetUIntAt(_skillIdSlot);
+            EQSkill skillId = (EQSkill)_extractor.GetUIntAt(_skillIdSlot);
             uint newValue = _extractor.GetUIntAt(_newValueSlot);
+
+            if ((uint)skillId >= character.Skills.Length)
+            {
+                DebugLog.Write(LogChannel.Opcodes, "HandleSkillIncrease.HandleClientToZone: '" + character.Name
+                    + "' skill " + Skills.GetSkillName(skillId) + " (0x" + ((uint)skillId).ToString("X2") + ") is beyond "
+                    + character.Skills.Length + " skill values; " + newValue + " not stored.", LogLevel.Warn);
+                return;
+            }
+
+            character.Skills[(uint)skillId] = newValue;
+            if (skillId == EQSkill.Defense)
+            {
+                character.RecalculateMitigation();
+            }
+            DebugLog.Write(LogChannel.Opcodes, "HandleSkillIncrease.HandleClientToZone: '" + character.Name + "' "
+                + Skills.GetSkillName(skillId) + " is now " + newValue + ".", LogLevel.Trace);
         }
         finally
         {
@@ -127,7 +144,7 @@ public class HandleSkillIncrease : OpcodeHandler
         try
         {
             GateHandle rootGate = _extractor.Extract(_top_level_gate, data);
-            uint skillId = _extractor.GetUIntAt(_skillIdSlot);
+            EQSkill skillId = (EQSkill)_extractor.GetUIntAt(_skillIdSlot);
 
             FieldNodes.AddUIntNode(_extractor, _skillIdSlot, "Skill ID", root, "X4");
             FieldNodes.AddLabeledNode(_extractor, _skillIdSlot, "Skill: " + Skills.GetSkillName(skillId), root);

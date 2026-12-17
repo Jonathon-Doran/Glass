@@ -37,7 +37,7 @@ public class MobType
     // Combat, accumulated.
     public RunningSummary HitSize = new RunningSummary("HP");                   // damage per hit on our characters
     public RunningSummary DamageRate = new RunningSummary("HP/s");              // damage taken by our characters, one observation per fight
-    public RunningSummary FightTimeMs = new RunningSummary("ms");               // fight time, one observation per win
+    public RunningSummary FightTimeSeconds = new RunningSummary("s");           // fight time, one observation per win
     public RunningSummary MaxHp = new RunningSummary("HP");                     // max HP estimate, one observation per fight
     public uint SpellsCast;
     public RunningSummary ManaPool = new RunningSummary("mana");                // mana pool estimate, one observation per mob measured

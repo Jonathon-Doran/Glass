@@ -4,111 +4,226 @@ using System.Collections.Generic;
 namespace Glass.Data.Models;
 
 ///////////////////////////////////////////////////////////////////////////////////////////////
+// EQSkill
+//
+// Skills, with each member set to the raw wire value of the skill id.  None is the reserved
+// no-skill value.
+///////////////////////////////////////////////////////////////////////////////////////////////
+public enum EQSkill : uint
+{
+    OneHandBlunt = 0x0,
+    OneHandSlashing = 0x1,
+    TwoHandBlunt = 0x2,
+    TwoHandSlashing = 0x3,
+    Abjuration = 0x4,
+    Alteration = 0x5,
+    ApplyPoison = 0x6,
+    Archery = 0x7,
+    Backstab = 0x8,
+    BindWound = 0x9,
+    Bash = 0xA,
+    Block = 0xB,
+    BrassInstruments = 0xC,
+    Channeling = 0xD,
+    Conjuration = 0xE,
+    Defense = 0xF,
+    Disarm = 0x10,
+    DisarmTraps = 0x11,
+    Divination = 0x12,
+    Dodge = 0x13,
+    DoubleAttack = 0x14,
+    DragonPunch = 0x15,
+    DualWield = 0x16,
+    EagleStrike = 0x17,
+    Evocation = 0x18,
+    FeignDeath = 0x19,
+    FlyingKick = 0x1A,
+    Forage = 0x1B,
+    HandToHand = 0x1C,
+    Hide = 0x1D,
+    Kick = 0x1E,
+    Meditate = 0x1F,
+    Mend = 0x20,
+    Offense = 0x21,
+    Parry = 0x22,
+    PickLock = 0x23,
+    Piercing = 0x24,
+    Riposte = 0x25,
+    RoundKick = 0x26,
+    SafeFall = 0x27,
+    SenseHeading = 0x28,
+    Singing = 0x29,
+    Sneak = 0x2A,
+    SpecializeAbjuration = 0x2B,
+    SpecializeAlteration = 0x2C,
+    SpecializeConjuration = 0x2D,
+    SpecializeDivination = 0x2E,
+    SpecializeEvocation = 0x2F,
+    PickPocket = 0x30,
+    StringedInstruments = 0x31,
+    Swimming = 0x32,
+    Throwing = 0x33,
+    TigerClaw = 0x34,
+    Tracking = 0x35,
+    WindInstruments = 0x36,
+    Fishing = 0x37,
+    MakePoison = 0x38,
+    Tinkering = 0x39,
+    Research = 0x3A,
+    Alchemy = 0x3B,
+    Baking = 0x3C,
+    Tailoring = 0x3D,
+    SenseTraps = 0x3E,
+    Blacksmithing = 0x3F,
+    Fletching = 0x40,
+    Brewing = 0x41,
+    AlcoholTolerance = 0x42,
+    Begging = 0x43,
+    Jewelry = 0x44,
+    Pottery = 0x45,
+    PercussionInstruments = 0x46,
+    Intimidation = 0x47,
+    Berserking = 0x48,
+    Taunt = 0x49,
+    Spells = 0xE7,
+    None = 0xFFFFFFFF
+}
+
+///////////////////////////////////////////////////////////////////////////////////////////////
 // Skills
 //
 // Static skill id to skill name reference table. 
 ///////////////////////////////////////////////////////////////////////////////////////////////
 public static class Skills
 {
-    private static readonly Dictionary<uint, string> Names = new Dictionary<uint, string>()
+    private static readonly Dictionary<EQSkill, string> Names = new Dictionary<EQSkill, string>()
     {
-        { 0x0, "1H Blunt" },
-        { 0x1, "1H Slashing" },
-        { 0x2, "2H Blunt" },
-        { 0x3, "2H Slashing" },
-        { 0x4, "Abjuration" },
-        { 0x5, "Alteration" },
-        { 0x6, "Apply Poison" },
-        { 0x7, "Archery" },
-        { 0x8, "Backstab" },
-        { 0x9, "Bind Wound" },
-        { 0xA, "Bash" },
-        { 0xB, "Block" },
-        { 0xC, "Brass Instruments" },
-        { 0xD, "Channeling" },
-        { 0xE, "Conjuration" },
-        { 0xF, "Defense" },
-        { 0x10, "Disarm" },
-        { 0x11, "Disarm Traps" },
-        { 0x12, "Divination" },
-        { 0x13, "Dodge" },
-        { 0x14, "Double Attack" },
-        { 0x15, "Dragon Punch" },
-        { 0x16, "Dual Wield" },
-        { 0x17, "Eagle Strike" },
-        { 0x18, "Evocation" },
-        { 0x19, "Feign Death" },
-        { 0x1A, "Flying Kick" },
-        { 0x1B, "Forage" },
-        { 0x1C, "Hand to Hand" },
-        { 0x1D, "Hide" },
-        { 0x1E, "Kick" },
-        { 0x1F, "Meditate" },
-        { 0x20, "Mend" },
-        { 0x21, "Offense" },
-        { 0x22, "Parry" },
-        { 0x23, "Pick Lock" },
-        { 0x24, "Piercing" },
-        { 0x25, "Riposte" },
-        { 0x26, "Round Kick" },
-        { 0x27, "Safe Fall" },
-        { 0x28, "Sense Heading" },
-        { 0x29, "Singing" },
-        { 0x2A, "Sneak" },
-        { 0x2B, "Specialize Abjuration" },
-        { 0x2C, "Specialize Alteration" },
-        { 0x2D, "Specialize Conjuration" },
-        { 0x2E, "Specialize Divination" },
-        { 0x2F, "Specialize Evocation" },
-        { 0x30, "Pick Pocket" },
-        { 0x31, "Stringed Instruments" },
-        { 0x32, "Swimming" },
-        { 0x33, "Throwing" },
-        { 0x34, "Tiger Claw" },
-        { 0x35, "Tracking" },
-        { 0x36, "Wind Instruments" },
-        { 0x37, "Fishing" },
-        { 0x38, "Make Poison" },
-        { 0x39, "Tinkering" },
-        { 0x3A, "Research" },
-        { 0x3B, "Alchemy" },
-        { 0x3C, "Baking" },
-        { 0x3D, "Tailoring" },
-        { 0x3E, "Sense Traps" },
-        { 0x3F, "Blacksmithing" },
-        { 0x40, "Fletching" },
-        { 0x41, "Brewing" },
-        { 0x42, "Alcohol Tolerance" },
-        { 0x43, "Begging" },
-        { 0x44, "Jewelry" },
-        { 0x45, "Pottery" },
-        { 0x46, "Percussion Instruments" },
-        { 0x47, "Intimidation" },
-        { 0x48, "Berserking" },
-        { 0x49, "Taunt" },
-        { 0xe7, "Spells" },
-        { 0xFFFFFFFF, "None" }
+        { EQSkill.OneHandBlunt, "1H Blunt" },
+        { EQSkill.OneHandSlashing, "1H Slashing" },
+        { EQSkill.TwoHandBlunt, "2H Blunt" },
+        { EQSkill.TwoHandSlashing, "2H Slashing" },
+        { EQSkill.Abjuration, "Abjuration" },
+        { EQSkill.Alteration, "Alteration" },
+        { EQSkill.ApplyPoison, "Apply Poison" },
+        { EQSkill.Archery, "Archery" },
+        { EQSkill.Backstab, "Backstab" },
+        { EQSkill.BindWound, "Bind Wound" },
+        { EQSkill.Bash, "Bash" },
+        { EQSkill.Block, "Block" },
+        { EQSkill.BrassInstruments, "Brass Instruments" },
+        { EQSkill.Channeling, "Channeling" },
+        { EQSkill.Conjuration, "Conjuration" },
+        { EQSkill.Defense, "Defense" },
+        { EQSkill.Disarm, "Disarm" },
+        { EQSkill.DisarmTraps, "Disarm Traps" },
+        { EQSkill.Divination, "Divination" },
+        { EQSkill.Dodge, "Dodge" },
+        { EQSkill.DoubleAttack, "Double Attack" },
+        { EQSkill.DragonPunch, "Dragon Punch" },
+        { EQSkill.DualWield, "Dual Wield" },
+        { EQSkill.EagleStrike, "Eagle Strike" },
+        { EQSkill.Evocation, "Evocation" },
+        { EQSkill.FeignDeath, "Feign Death" },
+        { EQSkill.FlyingKick, "Flying Kick" },
+        { EQSkill.Forage, "Forage" },
+        { EQSkill.HandToHand, "Hand to Hand" },
+        { EQSkill.Hide, "Hide" },
+        { EQSkill.Kick, "Kick" },
+        { EQSkill.Meditate, "Meditate" },
+        { EQSkill.Mend, "Mend" },
+        { EQSkill.Offense, "Offense" },
+        { EQSkill.Parry, "Parry" },
+        { EQSkill.PickLock, "Pick Lock" },
+        { EQSkill.Piercing, "Piercing" },
+        { EQSkill.Riposte, "Riposte" },
+        { EQSkill.RoundKick, "Round Kick" },
+        { EQSkill.SafeFall, "Safe Fall" },
+        { EQSkill.SenseHeading, "Sense Heading" },
+        { EQSkill.Singing, "Singing" },
+        { EQSkill.Sneak, "Sneak" },
+        { EQSkill.SpecializeAbjuration, "Specialize Abjuration" },
+        { EQSkill.SpecializeAlteration, "Specialize Alteration" },
+        { EQSkill.SpecializeConjuration, "Specialize Conjuration" },
+        { EQSkill.SpecializeDivination, "Specialize Divination" },
+        { EQSkill.SpecializeEvocation, "Specialize Evocation" },
+        { EQSkill.PickPocket, "Pick Pocket" },
+        { EQSkill.StringedInstruments, "Stringed Instruments" },
+        { EQSkill.Swimming, "Swimming" },
+        { EQSkill.Throwing, "Throwing" },
+        { EQSkill.TigerClaw, "Tiger Claw" },
+        { EQSkill.Tracking, "Tracking" },
+        { EQSkill.WindInstruments, "Wind Instruments" },
+        { EQSkill.Fishing, "Fishing" },
+        { EQSkill.MakePoison, "Make Poison" },
+        { EQSkill.Tinkering, "Tinkering" },
+        { EQSkill.Research, "Research" },
+        { EQSkill.Alchemy, "Alchemy" },
+        { EQSkill.Baking, "Baking" },
+        { EQSkill.Tailoring, "Tailoring" },
+        { EQSkill.SenseTraps, "Sense Traps" },
+        { EQSkill.Blacksmithing, "Blacksmithing" },
+        { EQSkill.Fletching, "Fletching" },
+        { EQSkill.Brewing, "Brewing" },
+        { EQSkill.AlcoholTolerance, "Alcohol Tolerance" },
+        { EQSkill.Begging, "Begging" },
+        { EQSkill.Jewelry, "Jewelry" },
+        { EQSkill.Pottery, "Pottery" },
+        { EQSkill.PercussionInstruments, "Percussion Instruments" },
+        { EQSkill.Intimidation, "Intimidation" },
+        { EQSkill.Berserking, "Berserking" },
+        { EQSkill.Taunt, "Taunt" },
+        { EQSkill.Spells, "Spells" },
+        { EQSkill.None, "None" }
     };
 
     ///////////////////////////////////////////////////////////////////////////////////////////////
     // GetSkillName
     //
-    // Looks up a skill name by its id. Returns a descriptive placeholder for unknown values
-    // rather than throwing.
+    // Looks up a skill name. Returns a descriptive placeholder for unknown values rather than
+    // throwing.
     //
-    // skill:    The skill id to query.
+    // skill:    The skill to query.
     //
-    // Returns the skill name, or "Unknown(0x..)" when the id is not in the table.
+    // Returns the skill name, or "Unknown(0x..)" when the skill is not in the table.
     ///////////////////////////////////////////////////////////////////////////////////////////////
-    public static string GetSkillName(uint skill)
+    public static string GetSkillName(EQSkill skill)
     {
         if (Names.TryGetValue(skill, out string? name))
         {
             return name;
         }
 
-        DebugLog.Write(LogChannel.General, "Skills.GetSkillName: skill=0x" + skill.ToString("X2")
+        DebugLog.Write(LogChannel.General, "Skills.GetSkillName: skill=0x" + ((uint)skill).ToString("X2")
             + " not in table, returning 'Unknown'.", LogLevel.Warn);
-        return "Unknown(0x" + skill.ToString("X2") + ")";
+        return "Unknown(0x" + ((uint)skill).ToString("X2") + ")";
+    }
+
+    ///////////////////////////////////////////////////////////////////////////////////////////////
+    // IsIdentified
+    //
+    // Tests whether a skill is an identified skill: one with a name in the table.  None is not
+    // a skill and is not identified.
+    //
+    // skill:  The skill to test.
+    //
+    // Returns true if the skill is identified, false otherwise.
+    ///////////////////////////////////////////////////////////////////////////////////////////////
+    public static bool IsIdentified(EQSkill skill)
+    {
+        if (skill == EQSkill.None)
+        {
+            DebugLog.Write(LogChannel.General, "Skills.IsIdentified: skill is None, not identified.",
+                LogLevel.Trace);
+            return false;
+        }
+
+        if (!Names.ContainsKey(skill))
+        {
+            DebugLog.Write(LogChannel.General, "Skills.IsIdentified: skill=0x" + ((uint)skill).ToString("X2")
+                + " is not in the table.", LogLevel.Trace);
+            return false;
+        }
+
+        return true;
     }
 }

@@ -167,7 +167,7 @@ public class HealingDisplay
     private void Refresh()
     {
         HealingCoordinator.Instance.GetWardSummaries(DateTime.UtcNow, _summaries);
-        _summaries.Sort((first, second) => second.NetLossRate.CompareTo(first.NetLossRate));
+        _summaries.Sort((first, second) => string.CompareOrdinal(first.Name, second.Name));
         HealingCoordinator.Instance.GetHealerWarnings(_warnings);
 
         uint count = (uint)_summaries.Count;
@@ -253,11 +253,11 @@ public class HealingDisplay
         string rateText;
         if (summary.NetLossRate >= 0.0)
         {
-            rateText = "loss " + summary.NetLossRate.ToString("F0") + "/s";
+            rateText = "loss " + summary.NetLossRate.ToString("F1") + "/s";
         }
         else
         {
-            rateText = "gain " + (-summary.NetLossRate).ToString("F0") + "/s";
+            rateText = "gain " + (-summary.NetLossRate).ToString("F1") + "/s";
         }
 
         _tile.SetLine("ward" + index + "hp", new TextSpan("  HP " + summary.CurrentHp + "/" + summary.MaxHp + ", "

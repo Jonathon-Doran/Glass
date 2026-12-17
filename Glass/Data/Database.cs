@@ -591,6 +591,18 @@ public class Database
         {
             ApplyMigration(conn, 80, Migration_080);
         }
+        if (version < 81)
+        {
+            ApplyMigration(conn, 81, Migration_081);
+        }
+        if (version < 82)
+        {
+            ApplyMigration(conn, 82, Migration_082);
+        }
+        if (version < 83)
+        {
+            ApplyMigration(conn, 83, Migration_083);
+        }
     }
 
     private int GetSchemaVersion()
@@ -2164,6 +2176,42 @@ public class Database
         ALTER TABLE MobTypes ADD COLUMN mana_pool_max           REAL    NOT NULL DEFAULT 0;     -- mana
     ";
 
+    private const string Migration_081 = @"
+        ALTER TABLE MobTypes ADD COLUMN fight_time_sum_s        REAL    NOT NULL DEFAULT 0;     -- s
+        ALTER TABLE MobTypes ADD COLUMN fight_time_min_s        REAL    NOT NULL DEFAULT 0;     -- s
+        ALTER TABLE MobTypes ADD COLUMN fight_time_max_s        REAL    NOT NULL DEFAULT 0;     -- s
+
+        UPDATE MobTypes SET
+            fight_time_sum_s       = fight_time_sum_ms / 1000.0,
+            fight_time_min_s       = fight_time_min_ms / 1000.0,
+            fight_time_max_s       = fight_time_max_ms / 1000.0,
+            fight_time_sum_squares = fight_time_sum_squares / 1000000.0;                        -- now s squared
+
+        ALTER TABLE MobTypes DROP COLUMN fight_time_sum_ms;
+        ALTER TABLE MobTypes DROP COLUMN fight_time_min_ms;
+        ALTER TABLE MobTypes DROP COLUMN fight_time_max_ms;
+    ";
+
+    private const string Migration_082 = @"
+        CREATE TABLE IF NOT EXISTS CharacterSkills (
+            character_id    INTEGER NOT NULL,                       -- server character id
+            skill_id        INTEGER NOT NULL,                       -- identified skill ids only
+            value           INTEGER NOT NULL DEFAULT 0,             -- skill value
+            PRIMARY KEY (character_id, skill_id)
+        );
+    ";
+
+    private const string Migration_083 = @"
+        ALTER TABLE Characters ADD COLUMN race INTEGER;                                         -- EQRace wire value
+
+        CREATE TABLE IF NOT EXISTS ACMitigation (
+            class               INTEGER NOT NULL,                   -- EQClass wire value
+            level               INTEGER NOT NULL,
+            ac_cap              INTEGER NOT NULL,                   -- AC
+            soft_cap_multiplier REAL    NOT NULL,                   -- applied to AC above the soft cap
+            PRIMARY KEY (class, level)
+        );
+    ";
     //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
     private const string Schema = @"

@@ -109,6 +109,7 @@ public class Character : Entity
     public CharacterId CharacterId { get; set; } = CharacterId.None;
 
     public EQClass Class { get; set; }
+    public EQRace? Race { get; set; }
     public int AccountId { get; set; }
     public bool Progression { get; set; }
     public string Server { get; set; } = string.Empty;
@@ -138,6 +139,26 @@ public class Character : Entity
 
     public SpellId[] SpellBook { get; set; } = Array.Empty<SpellId>();
     public SpellId[] SpellGems { get; set; } = Array.Empty<SpellId>();
+    public uint[] Skills { get; set; } = Array.Empty<uint>();      // skill values, indexed by skill id
+    public uint? Mitigation { get; private set; }                   // client mitigation AC; null when an input is missing
+
+    // Mitigation calculation.  Worn item AC counts as ItemACNumerator / ItemACDenominator of itself.
+    private const uint ItemACNumerator = 4;
+    private const uint ItemACDenominator = 3;
+    private const uint DefenseDivisor = 3;                          // defense skill per AC
+    private const uint AgilityThreshold = 70;                       // agility above this adds AC
+    private const uint AgilityDivisor = 20;                         // agility per AC
+
+    // AC added for the character's class and race.  A class or race not listed adds none.
+    private static readonly Dictionary<EQClass, uint> ClassACBonus = new Dictionary<EQClass, uint>()
+    {
+        { EQClass.Monk, 16 }
+    };
+
+    private static readonly Dictionary<EQRace, uint> RaceACBonus = new Dictionary<EQRace, uint>()
+    {
+        { EQRace.Iksar, 10 }
+    };
 
     ///////////////////////////////////////////////////////////////////////////////////////////
     // ToString
@@ -272,6 +293,41 @@ public class Character : Entity
     }
 
     ///////////////////////////////////////////////////////////////////////////////////////////////
+    // TryGetWornItem
+    //
+    // Looks up the item worn by this character at a worn position: the top-level item held in
+    // the Carried storage system at that position, with no sub position and no aug position.
+    // Augments socketed in the item are reached through the item's Children.
+    //
+    // position:  The worn position to look up.
+    // item:      Receives the item worn at the position, or null when the position is not a
+    //            worn position or is empty.
+    //
+    // Returns true if an item is worn at the position, false otherwise.
+    ///////////////////////////////////////////////////////////////////////////////////////////////
+    public bool TryGetWornItem(WornPosition position, out ItemInstance? item)
+    {
+        if (position.IsWorn() == false)
+        {
+            item = null;
+            DebugLog.Write(LogChannel.Fields, "Character.TryGetWornItem: " + (uint)position
+                + " is not a worn position on '" + Name + "'", LogLevel.Warn);
+            return false;
+        }
+
+        ItemLocation location = new ItemLocation(StorageSystem.Carried, (uint)position, ItemLocation.Absent,
+            ItemLocation.Absent);
+        if (TryGetItem(location, out item) == false)
+        {
+            DebugLog.Write(LogChannel.Fields, "Character.TryGetWornItem: nothing worn at "
+                + position.DisplayName() + " on '" + Name + "'", LogLevel.Trace);
+            return false;
+        }
+
+        return true;
+    }
+
+    ///////////////////////////////////////////////////////////////////////////////////////////////
     // TryGetWornPosition
     //
     // Tests whether an item location denotes worn equipment.  A location is worn
@@ -362,7 +418,7 @@ public class Character : Entity
     // RecalculateWornBonuses
     //
     // Sums the bonuses of every item worn by this character and stores the totals, replacing the
-    // totals stored before.
+    // totals stored before, then recalculates the character's mitigation from the new totals.
     ///////////////////////////////////////////////////////////////////////////////////////////////
     public void RecalculateWornBonuses()
     {
@@ -370,6 +426,83 @@ public class Character : Entity
         DebugLog.Write(LogChannel.Fields, "Character.RecalculateWornBonuses: '" + Name
             + "' worn bonuses stored, HP " + _wornBonuses.HP + ", mana " + _wornBonuses.Mana + ".",
             LogLevel.Trace);
+        RecalculateMitigation();
+    }
+
+    ///////////////////////////////////////////////////////////////////////////////////////////////
+    // RecalculateMitigation
+    //
+    // Computes this character's mitigation AC, as the client shows it, and stores it in
+    // Mitigation.  The total is the worn item AC scaled by ItemACNumerator / ItemACDenominator,
+    // plus the Defense skill divided by DefenseDivisor, plus the agility divided by
+    // AgilityDivisor when the agility is above AgilityThreshold, plus the class and race AC
+    // bonuses.  The agility is the base value plus the worn agility and the worn heroic agility,
+    // with no cap applied.  The cap is the AC cap for the character's class and level plus the
+    // AC of a shield worn in the secondary position; any part of the total above the cap is
+    // multiplied by the soft cap multiplier.  Buff AC is not included.  When the level, the
+    // agility, the Defense skill, or the AC mitigation row is missing, Mitigation is set to null.
+    ///////////////////////////////////////////////////////////////////////////////////////////////
+    public void RecalculateMitigation()
+    {
+        if (Level.HasValue == false || Agility.HasValue == false || (uint)EQSkill.Defense >= Skills.Length)
+        {
+            Mitigation = null;
+            DebugLog.Write(LogChannel.Fields, "Character.RecalculateMitigation: '" + Name
+                + "' has no level, agility, or Defense skill yet; mitigation unknown.", LogLevel.Trace);
+            return;
+        }
+
+        if (ACMitigationTable.Instance.TryGet(Class, Level.Value, out ACMitigationRecord? row) == false)
+        {
+            Mitigation = null;
+            DebugLog.Write(LogChannel.Fields, "Character.RecalculateMitigation: '" + Name + "' has no AC mitigation row for "
+                + Class + " at level " + Level.Value + "; mitigation unknown.", LogLevel.Warn);
+            return;
+        }
+
+        long itemPart = (long)_wornBonuses.AC * ItemACNumerator / ItemACDenominator;
+        long defensePart = Skills[(uint)EQSkill.Defense] / DefenseDivisor;
+
+        long agility = (long)Agility.Value + _wornBonuses.Agility + _wornBonuses.HeroicAgility;
+        long agilityPart = 0;
+        if (agility > AgilityThreshold)
+        {
+            agilityPart = agility / AgilityDivisor;
+        }
+
+        ClassACBonus.TryGetValue(Class, out uint classBonus);
+        uint raceBonus = 0;
+        if (Race.HasValue)
+        {
+            RaceACBonus.TryGetValue(Race.Value, out raceBonus);
+        }
+
+        long total = itemPart + defensePart + agilityPart + classBonus + raceBonus;
+        if (total < 0)
+        {
+            total = 0;
+        }
+
+        long shieldAC = 0;
+        if (TryGetWornItem(WornPosition.Secondary, out ItemInstance? secondary) && secondary != null
+            && ItemRepository.Instance.TryGet(secondary.Id, out ItemRecord? secondaryRecord)
+            && (ItemType)secondaryRecord.ItemType1 == ItemType.Shield)
+        {
+            shieldAC = secondaryRecord.PlusAC;
+        }
+
+        long cap = row.ACCap + shieldAC;
+        long mitigation = total;
+        if (total > cap)
+        {
+            mitigation = cap + (long)((total - cap) * row.SoftCapMultiplier);
+        }
+
+        Mitigation = (uint)mitigation;
+        DebugLog.Write(LogChannel.Fields, "Character.RecalculateMitigation: '" + Name + "' mitigation " + Mitigation
+            + " AC: item " + itemPart + " AC, defense " + defensePart + " AC, agility " + agilityPart + " AC, class "
+            + classBonus + " AC, race " + raceBonus + " AC, total " + total + " AC, cap " + cap + " AC (shield "
+            + shieldAC + " AC), multiplier " + row.SoftCapMultiplier + ".", LogLevel.Trace);
     }
 
     ///////////////////////////////////////////////////////////////////////////////////////////////

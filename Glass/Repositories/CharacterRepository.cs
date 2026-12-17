@@ -148,7 +148,7 @@ public class CharacterRepository
                    intelligence, agility, wisdom,
                    platinum, gold, silver, copper, current_zone,
                    character_id, last_observed, current_hp, current_mana,
-                   x_position, y_position, z_position, heading_degrees
+                   x_position, y_position, z_position, heading_degrees, race
             FROM Characters
             WHERE id = @id";
             cmd.Parameters.AddWithValue("@id", databaseId.Value);
@@ -168,6 +168,7 @@ public class CharacterRepository
         }
 
         CharacterSpellGateway.Instance.LoadSpells(character);
+        CharacterSkillGateway.Instance.StoreSkills(character);
         _characters.Add(character);
         _charactersByDatabaseId[character.DatabaseId] = character;
 
@@ -362,6 +363,7 @@ public class CharacterRepository
             YPos = reader.IsDBNull(27) ? null : (float?)reader.GetDouble(27),
             ZPos = reader.IsDBNull(28) ? null : (float?)reader.GetDouble(28),
             Heading = reader.IsDBNull(29) ? null : (float?)reader.GetDouble(29),
+            Race = reader.IsDBNull(30) ? null : (EQRace?)reader.GetInt32(30),
 
             EntityId = EntityRepository.Instance.IssueId(EntityType.Character)
         };
@@ -373,7 +375,8 @@ public class CharacterRepository
             + " zone=" + character.ZoneId
             + " position=" + (character.XPos?.ToString() ?? "null") + "," + (character.YPos?.ToString() ?? "null")
             + "," + (character.ZPos?.ToString() ?? "null")
-            + " heading=" + (character.Heading?.ToString() ?? "null"), defaultLoglevel);
+             + " heading=" + (character.Heading?.ToString() ?? "null")
+            + " race=" + (character.Race?.ToDisplayString() ?? "null"), defaultLoglevel);
 
         return character;
     }
@@ -492,7 +495,8 @@ public class CharacterRepository
                 z_position = @zPosition,
                 heading_degrees = @headingDegrees,
                 character_id = @characterId,
-                last_observed = @lastObserved
+                last_observed = @lastObserved,
+                race = @race
             WHERE id = @id";
 
         cmd.Parameters.AddWithValue("@name", character.Name);
@@ -531,11 +535,13 @@ public class CharacterRepository
         cmd.Parameters.AddWithValue("@lastObserved", character.LastObserved.HasValue
             ? character.LastObserved.Value.ToString("yyyy-MM-dd HH:mm:ss.fff", CultureInfo.InvariantCulture)
             : DBNull.Value);
+        cmd.Parameters.AddWithValue("@race", character.Race.HasValue ? (int)character.Race.Value : DBNull.Value);
         cmd.Parameters.AddWithValue("@id", character.DatabaseId.Value);
 
         cmd.ExecuteNonQuery();
-
+        
         CharacterSpellGateway.Instance.StoreSpells(character);
+        CharacterSkillGateway.Instance.StoreSkills(character);
 
         DebugLog.Write(LogChannel.Database, "CharacterRepository.Save: persisted character record " + character.DatabaseId
             + " name=" + character.Name
@@ -547,6 +553,7 @@ public class CharacterRepository
             + " position=" + (character.XPos?.ToString() ?? "null") + "," + (character.YPos?.ToString() ?? "null")
             + "," + (character.ZPos?.ToString() ?? "null")
             + " heading=" + (character.Heading?.ToString() ?? "null")
+            + " race=" + (character.Race?.ToDisplayString() ?? "null")
             + " lastObserved=" + (character.LastObserved?.ToString("yyyy-MM-dd HH:mm:ss.fff", CultureInfo.InvariantCulture) ?? "null"),
             defaultLoglevel);
     }

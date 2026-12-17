@@ -75,7 +75,7 @@ public readonly struct GateTag { }                 // Valid only until the ownin
 public readonly struct GateDefinitionTag { }       // Issued by PatchData at load time; not interchangeable across patch levels.
 public readonly struct BagTag { }                  // Valid only until the owning GateTree is reset.
 public readonly struct SlotTag { }                 // Field bag slot identifier.
-public readonly struct SpellTag { }                // Spell identifier from the client's spell data file.
+
 public readonly struct SpellCategoryTag { }        // Spell category identifier from the database string file.
 public readonly struct MessageIndexTag { }         // Arrival position of a message within a capture.
 public readonly struct SessionTag { }              // A session ID
@@ -86,3 +86,4 @@ public readonly struct ItemTag { }                 // Item identifier from the i
 public readonly struct ItemInstanceTag { }         // Database-assigned item instance identifier.
 public readonly struct AATag { }                   // Alternate advancement ability identifier assigned by the server.
 public readonly struct DatabaseTag { }             // A database ID
+public readonly struct SpellTag { }                // Spell identifier from the client's spell data file.

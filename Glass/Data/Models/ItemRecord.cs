@@ -83,7 +83,7 @@ public class ItemRecord
     public uint Deity { get; set; }                                 // 69 (Field_148)
     public uint Skill_Percent_Chance { get; set; }                  // 70 (Field_11C)
     public uint Skill_Max_Change { get; set; }                      // 71 (Field_120)
-    public uint Skill_ID { get; set; }                              // 72 (Field_118)
+    public EQSkill Skill_ID { get; set; } = EQSkill.None;           // 72 (Field_118)
     public uint Unknown_73 { get; set; }                            // 73 (Field_124)
     public uint Unknown_74 { get; set; }                            // 74 (Field_128)
     public uint Unknown_75 { get; set; }                            // 75 (Field_12C)

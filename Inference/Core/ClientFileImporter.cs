@@ -18,6 +18,9 @@ public class ClientFileImporter
     // Name of the database string file within the EverQuest folder.
     private const string DbStringFileName = "dbstr_us.txt";
 
+    // Path of the AC mitigation file within the EverQuest folder.
+    private const string ACMitigationFileName = @"Resources\ACMitigation.txt";
+
     ///////////////////////////////////////////////////////////////////////////////////////////
     // ImportDbStringFile
     //
@@ -105,6 +108,47 @@ public class ClientFileImporter
 
         DebugLog.Write(LogChannel.Reference, "ClientFileImporter.ImportSpells: stored " + spells.Count +
             " spells.", LogLevel.Trace);
+        return true;
+    }
+
+    ///////////////////////////////////////////////////////////////////////////////////////////
+    // ImportACMitigation
+    //
+    // Parses the client's AC mitigation file and replaces the ACMitigation table with its
+    // rows.  An exception raised while storing is not caught here.
+    //
+    // Returns:  True when the file was parsed and stored, false when the EverQuestFolder
+    //           setting is empty, the file does not exist, or the file holds no rows.
+    ///////////////////////////////////////////////////////////////////////////////////////////
+    public bool ImportACMitigation()
+    {
+        string folder = Properties.Settings.Default.EverQuestFolder;
+        if (string.IsNullOrEmpty(folder) == true)
+        {
+            DebugLog.Write(LogChannel.Reference, "ClientFileImporter.ImportACMitigation: the EverQuestFolder " +
+                "setting is empty, nothing stored.", LogLevel.Warn);
+            return false;
+        }
+
+        string filePath = Path.Combine(folder, ACMitigationFileName);
+
+        ACMitigationFile file = new ACMitigationFile();
+        if (file.ParseFile(filePath) == false)
+        {
+            DebugLog.Write(LogChannel.Reference, "ClientFileImporter.ImportACMitigation: " + filePath +
+                " could not be parsed, nothing stored.", LogLevel.Warn);
+            return false;
+        }
+
+        if (ACMitigationGateway.Instance.Store(file.Records) == false)
+        {
+            DebugLog.Write(LogChannel.Reference, "ClientFileImporter.ImportACMitigation: " + filePath +
+                " holds no rows, nothing stored.", LogLevel.Warn);
+            return false;
+        }
+
+        DebugLog.Write(LogChannel.Reference, "ClientFileImporter.ImportACMitigation: stored " +
+            file.Records.Count + " rows from " + filePath + ".", LogLevel.Trace);
         return true;
     }
 }

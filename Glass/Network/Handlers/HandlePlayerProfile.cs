@@ -45,6 +45,7 @@ public class HandlePlayerProfile : OpcodeHandler
     private readonly SlotId _copperCarried_Slot;
     private readonly SlotId _numAA_Slot;
     private readonly SlotId _numSkills_Slot;
+    private readonly SlotId _skills_Slot;
     private readonly SlotId _gender_Slot;
     private readonly SlotId _race_Slot;
     private readonly SlotId _numLanguages_Slot;
@@ -114,6 +115,7 @@ public class HandlePlayerProfile : OpcodeHandler
 
         _numAA_Slot = _registry.IndexOfField(_collectionHandle, "num_aa");
         _numSkills_Slot = _registry.IndexOfField(_collectionHandle, "num_skills");
+        _skills_Slot = _registry.IndexOfField(_collectionHandle, "skills");
         _gender_Slot = _registry.IndexOfField(_collectionHandle, "gender");
         _race_Slot = _registry.IndexOfField(_collectionHandle, "race");
         _numLanguages_Slot = _registry.IndexOfField(_collectionHandle, "num_languages");
@@ -218,6 +220,7 @@ public class HandlePlayerProfile : OpcodeHandler
                 character.CharacterId = (CharacterId) _extractor.GetUIntAt(_characterId_Slot);
                 character.LastObserved = metadata.Timestamp.ToLocalTime();
                 character.Level = _extractor.GetUIntAt(_level_Slot);
+                character.Race = (EQRace)_extractor.GetUIntAt(_race_Slot);
                 character.PracticePoints = _extractor.GetUIntAt(_practicePoints_Slot);
 
                 character.Strength = _extractor.GetUIntAt(_strength_Slot);
@@ -267,6 +270,14 @@ public class HandlePlayerProfile : OpcodeHandler
 
                     DebugLog.Write(LogChannel.Sessions, "HandlePlayerProfile: zoneId=" + zoneId + " removed "
                         + mobIds.Count + " mobs, cleared " + cleared + " placements.", defaultLoglevel);
+                }
+
+                ReadOnlySpan<uint> skills = _extractor.GetUIntSpanAt(_skills_Slot);
+
+                character.Skills = new uint[skills.Length];
+                for (int index = 0; index < skills.Length; index++)
+                {
+                    character.Skills[index] = skills[index];
                 }
 
                 ReadOnlySpan<uint> spellbook = _extractor.GetUIntSpanAt(_spellbook_Slot);
@@ -450,6 +461,7 @@ public class HandlePlayerProfile : OpcodeHandler
             FieldNodes.AddUIntNode(_extractor, _numLanguages_Slot, "Num Languages", root, "D");
             FieldNodes.AddUIntNode(_extractor, _gender_Slot, "Gender", root, "D");
             FieldNodes.AddUIntNode(_extractor, _race_Slot, "Race", root, "D");
+            AddSkillsNode(root);
             AddSpellNode(root);
             AddBuffsNode(root);
         }
@@ -460,6 +472,30 @@ public class HandlePlayerProfile : OpcodeHandler
 
         root.Text = "Player Profile (" + name + ")";
         return root;
+    }
+
+    ///////////////////////////////////////////////////////////////////////////////////////////////
+    // AddSkillsNode
+    //
+    // Builds the skills subtree under the given parent
+    //
+    // root:  The display node that receives the "Skills" subtree.
+    ///////////////////////////////////////////////////////////////////////////////////////////////
+    private void AddSkillsNode(FieldDisplayNode parent)
+    {
+        uint numSkills = _extractor.GetUIntAt(_numSkills_Slot);
+
+        ReadOnlySpan<uint> skills = _extractor.GetUIntSpanAt(_skills_Slot);
+
+        FieldDisplayNode skillsSubtree = new FieldDisplayNode("Skills");
+        parent.AddChild(skillsSubtree);
+
+        for (uint index = 0; index < numSkills; index++)
+        {
+            string skillEntry = Skills.GetSkillName((EQSkill)index) + ": " + skills[(int)index];
+
+            FieldNodes.AddLabeledNode(_extractor, _skills_Slot, skillEntry, skillsSubtree);
+        }
     }
 
     ///////////////////////////////////////////////////////////////////////////////////////////////

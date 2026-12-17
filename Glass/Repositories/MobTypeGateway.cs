@@ -22,7 +22,7 @@ public class MobTypeGateway
                    level_min, level_max, first_seen, last_seen, sightings,
                    hits_observed, damage_total, damage_sum_squares, damage_min, damage_max,
                    damage_rate_count, damage_rate_sum, damage_rate_sum_squares, damage_rate_min, damage_rate_max,
-                   fight_time_count, fight_time_sum_ms, fight_time_sum_squares, fight_time_min_ms, fight_time_max_ms,
+                   fight_time_count, fight_time_sum_s, fight_time_sum_squares, fight_time_min_s, fight_time_max_s,
                    max_hp_count, max_hp_sum, max_hp_sum_squares, max_hp_min, max_hp_max,
                    mana_pool_count, mana_pool_sum, mana_pool_sum_squares, mana_pool_min, mana_pool_max,
                    spells_cast, wins, losses";
@@ -104,7 +104,7 @@ public class MobTypeGateway
                                   level_min, level_max, first_seen, last_seen, sightings,
                                   hits_observed, damage_total, damage_sum_squares, damage_min, damage_max,
                                   damage_rate_count, damage_rate_sum, damage_rate_sum_squares, damage_rate_min, damage_rate_max,
-                                  fight_time_count, fight_time_sum_ms, fight_time_sum_squares, fight_time_min_ms, fight_time_max_ms,
+                                  fight_time_count, fight_time_sum_s, fight_time_sum_squares, fight_time_min_s, fight_time_max_s,
                                   max_hp_count, max_hp_sum, max_hp_sum_squares, max_hp_min, max_hp_max,
                                   mana_pool_count, mana_pool_sum, mana_pool_sum_squares, mana_pool_min, mana_pool_max,
                                   spells_cast, wins, losses)
@@ -112,7 +112,7 @@ public class MobTypeGateway
                     @level_min, @level_max, @first_seen, @last_seen, @sightings,
                     @hits_observed, @damage_total, @damage_sum_squares, @damage_min, @damage_max,
                     @damage_rate_count, @damage_rate_sum, @damage_rate_sum_squares, @damage_rate_min, @damage_rate_max,
-                    @fight_time_count, @fight_time_sum_ms, @fight_time_sum_squares, @fight_time_min_ms, @fight_time_max_ms,
+                    @fight_time_count, @fight_time_sum_s, @fight_time_sum_squares, @fight_time_min_s, @fight_time_max_s,
                     @max_hp_count, @max_hp_sum, @max_hp_sum_squares, @max_hp_min, @max_hp_max,
                     @mana_pool_count, @mana_pool_sum, @mana_pool_sum_squares, @mana_pool_min, @mana_pool_max,
                     @spells_cast, @wins, @losses);
@@ -175,9 +175,9 @@ public class MobTypeGateway
                 damage_rate_count = @damage_rate_count, damage_rate_sum = @damage_rate_sum,
                 damage_rate_sum_squares = @damage_rate_sum_squares, damage_rate_min = @damage_rate_min,
                 damage_rate_max = @damage_rate_max,
-                fight_time_count = @fight_time_count, fight_time_sum_ms = @fight_time_sum_ms,
-                fight_time_sum_squares = @fight_time_sum_squares, fight_time_min_ms = @fight_time_min_ms,
-                fight_time_max_ms = @fight_time_max_ms,
+                fight_time_count = @fight_time_count, fight_time_sum_s = @fight_time_sum_s,
+                fight_time_sum_squares = @fight_time_sum_squares, fight_time_min_s = @fight_time_min_s,
+                fight_time_max_s = @fight_time_max_s,
                 max_hp_count = @max_hp_count, max_hp_sum = @max_hp_sum, max_hp_sum_squares = @max_hp_sum_squares,
                 max_hp_min = @max_hp_min, max_hp_max = @max_hp_max,
                 mana_pool_count = @mana_pool_count, mana_pool_sum = @mana_pool_sum,
@@ -237,11 +237,11 @@ public class MobTypeGateway
         cmd.Parameters.AddWithValue("@damage_rate_min", mobType.DamageRate.Min);
         cmd.Parameters.AddWithValue("@damage_rate_max", mobType.DamageRate.Max);
 
-        cmd.Parameters.AddWithValue("@fight_time_count", mobType.FightTimeMs.Count);
-        cmd.Parameters.AddWithValue("@fight_time_sum_ms", mobType.FightTimeMs.Sum);
-        cmd.Parameters.AddWithValue("@fight_time_sum_squares", mobType.FightTimeMs.SumSquares);
-        cmd.Parameters.AddWithValue("@fight_time_min_ms", mobType.FightTimeMs.Min);
-        cmd.Parameters.AddWithValue("@fight_time_max_ms", mobType.FightTimeMs.Max);
+        cmd.Parameters.AddWithValue("@fight_time_count", mobType.FightTimeSeconds.Count);
+        cmd.Parameters.AddWithValue("@fight_time_sum_s", mobType.FightTimeSeconds.Sum);
+        cmd.Parameters.AddWithValue("@fight_time_sum_squares", mobType.FightTimeSeconds.SumSquares);
+        cmd.Parameters.AddWithValue("@fight_time_min_s", mobType.FightTimeSeconds.Min);
+        cmd.Parameters.AddWithValue("@fight_time_max_s", mobType.FightTimeSeconds.Max);
 
         cmd.Parameters.AddWithValue("@max_hp_count", mobType.MaxHp.Count);
         cmd.Parameters.AddWithValue("@max_hp_sum", mobType.MaxHp.Sum);
@@ -422,11 +422,11 @@ public class MobTypeGateway
         mobType.DamageRate.Min = reader.GetDouble(22);
         mobType.DamageRate.Max = reader.GetDouble(23);
 
-        mobType.FightTimeMs.Count = (uint)reader.GetInt64(24);
-        mobType.FightTimeMs.Sum = reader.GetDouble(25);
-        mobType.FightTimeMs.SumSquares = reader.GetDouble(26);
-        mobType.FightTimeMs.Min = reader.GetDouble(27);
-        mobType.FightTimeMs.Max = reader.GetDouble(28);
+        mobType.FightTimeSeconds.Count = (uint)reader.GetInt64(24);
+        mobType.FightTimeSeconds.Sum = reader.GetDouble(25);
+        mobType.FightTimeSeconds.SumSquares = reader.GetDouble(26);
+        mobType.FightTimeSeconds.Min = reader.GetDouble(27);
+        mobType.FightTimeSeconds.Max = reader.GetDouble(28);
 
         mobType.MaxHp.Count = (uint)reader.GetInt64(29);
         mobType.MaxHp.Sum = reader.GetDouble(30);

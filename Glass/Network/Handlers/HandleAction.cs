@@ -146,7 +146,7 @@ public class HandleAction : OpcodeHandler
             SpawnId targetId = (SpawnId)_extractor.GetUIntAt(_targetId_Slot);
             SpawnId sourceId = (SpawnId)_extractor.GetUIntAt(_source_Slot);
             SpellId spellId = (SpellId)_extractor.GetUIntAt(_spellId_Slot);
-            uint skillId = _extractor.GetUIntAt(_skill_Slot);
+            EQSkill skillId = (EQSkill)_extractor.GetUIntAt(_skill_Slot);
 
             targetName = ZoneRepository.Instance.LookupSpawnName(zoneId, targetId);
             attackerName = ZoneRepository.Instance.LookupSpawnName(zoneId, sourceId);

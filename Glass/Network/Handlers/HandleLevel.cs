@@ -76,7 +76,7 @@ public class HandleLevel : OpcodeHandler
     ///////////////////////////////////////////////////////////////////////////////////////////////
     // HandleZoneToClient
     //
-    // Processes zone-to-client traffic
+    // Sets the character's new level, then recalculates its worn bonuses and mitigation, since both depend on level.
     //
     // data:      The application payload
     // metadata:  Packet metadata (timestamp, source/dest)
@@ -101,6 +101,7 @@ public class HandleLevel : OpcodeHandler
             else
             {
                 metadata.Character.Level = newLevel;
+                metadata.Character.RecalculateWornBonuses();
                 DebugLog.Write(LogChannel.Opcodes, "HandleZoneToClient: '" + metadata.Character.Name
                     + "' is now level " + newLevel + ".", LogLevel.Trace);
             }

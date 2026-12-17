@@ -355,7 +355,7 @@ public class MobRepository
     // Receives the death of an entity and records it when the entity is a stored mob spawn.  A death of any other kind
     // of entity is ignored.  A kill by a character, pet, warder or mercenary counts as a win for the spawn's MobType.
     // When the spawn has a FirstEngaged time, the time from FirstEngaged to the death is added to the type's
-    // FightTimeMs, and the spawn's FightDamageHp divided by that time is added to its DamageRate.  The type's row is
+    // FightTimeSeconds, and the spawn's FightDamageHp divided by that time is added to its DamageRate.  The type's row is
     // then written, except when world data writes are disabled or the type has a temporary id.  A death by any other
     // killer adds nothing.
     //
@@ -407,20 +407,20 @@ public class MobRepository
         }
         else
         {
-            double fightMs = (signal.Time - spawn.FirstEngaged.Value).TotalMilliseconds;
-            if (fightMs <= 0.0)
+            double fightSeconds = (signal.Time - spawn.FirstEngaged.Value).TotalSeconds;
+            if (fightSeconds <= 0.0)
             {
                 DebugLog.Write(LogChannel.Database, "MobRepository.OnEntityDied: '" + spawn.Name + "' " + mob
-                    + " fight time " + fightMs + " ms is not positive, no fight time or damage rate.", LogLevel.Warn);
+                    + " fight time " + fightSeconds + " s is not positive, no fight time or damage rate.", LogLevel.Warn);
             }
             else
             {
-                double damageRate = spawn.FightDamageHp / (fightMs / 1000.0);
-                mobType.FightTimeMs.Add(fightMs);
+                double damageRate = spawn.FightDamageHp / fightSeconds;
+                mobType.FightTimeSeconds.Add(fightSeconds);
                 mobType.DamageRate.Add(damageRate);
                 DebugLog.Write(LogChannel.Database, "MobRepository.OnEntityDied: '" + spawn.Name + "' " + mob
-                    + " fight " + fightMs + " ms, " + spawn.FightDamageHp + " HP dealt to our characters, "
-                    + damageRate.ToString("F2") + " HP per second.", defaultLoglevel);
+                    + " fight " + fightSeconds.ToString("F3") + " s, " + spawn.FightDamageHp + " HP dealt to our "
+                    + "characters, " + damageRate.ToString("F2") + " HP per second.", defaultLoglevel);
             }
         }
 

@@ -3188,9 +3188,9 @@ public partial class MainWindow : Window
     ///////////////////////////////////////////////////////////////////////////////////////////
     // MenuItem_ImportClientFiles_Click
     //
-    // Imports the client's database string file and the spell catalog's spells into the
-    // database, showing the wait cursor while the import runs, and reports the outcome in a
-    // message box.
+    // Imports the client's database string file, the spell catalog's spells, and the client's
+    // AC mitigation file into the database, showing the wait cursor while the import runs, and
+    // reports the outcome in a message box.
     //
     // sender:  The menu item.
     // e:       The routed event args.
@@ -3203,6 +3203,7 @@ public partial class MainWindow : Window
         ClientFileImporter importer = new ClientFileImporter();
         bool stringsImported = false;
         bool spellsImported = false;
+        bool mitigationImported = false;
         string? failure = null;
 
         System.Windows.Input.Mouse.OverrideCursor = System.Windows.Input.Cursors.Wait;
@@ -3210,6 +3211,7 @@ public partial class MainWindow : Window
         {
             stringsImported = importer.ImportDbStringFile();
             spellsImported = importer.ImportSpells();
+            mitigationImported = importer.ImportACMitigation();
         }
         catch (Exception ex)
         {
@@ -3231,17 +3233,22 @@ public partial class MainWindow : Window
 
         if ((stringsImported == true) && (spellsImported == true))
         {
-            DebugLog.Write(LogChannel.InferenceDebug, "MenuItem_ImportClientFiles_Click: strings and spells " +
-                "imported.", LogLevel.Trace);
-            MessageBox.Show("Strings and spells imported.", "Import Client Files",
-                MessageBoxButton.OK, MessageBoxImage.Information);
+            if ((stringsImported == true) && (spellsImported == true) && (mitigationImported == true))
+            {
+                DebugLog.Write(LogChannel.InferenceDebug, "MenuItem_ImportClientFiles_Click: strings, spells, and " +
+                    "AC mitigation imported.", LogLevel.Trace);
+                MessageBox.Show("Strings, spells, and AC mitigation imported.", "Import Client Files",
+                    MessageBoxButton.OK, MessageBoxImage.Information);
+            }
             return;
         }
 
         DebugLog.Write(LogChannel.InferenceDebug, "MenuItem_ImportClientFiles_Click: incomplete, strings " +
-            "imported = " + stringsImported + ", spells imported = " + spellsImported + ".", LogLevel.Warn);
+            "imported = " + stringsImported + ", spells imported = " + spellsImported + ", AC mitigation " +
+            "imported = " + mitigationImported + ".", LogLevel.Warn);
         MessageBox.Show("Import incomplete.  Strings imported: " + stringsImported + ".  Spells imported: " +
-            spellsImported + ".  See the log for the reason.", "Import Client Files",
+            spellsImported + ".  AC mitigation imported: " + mitigationImported + ".  See the log for the reason.",
+            "Import Client Files",
             MessageBoxButton.OK, MessageBoxImage.Warning);
     }
 

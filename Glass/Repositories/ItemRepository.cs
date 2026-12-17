@@ -337,7 +337,7 @@ public class ItemRepository
             cmd.Parameters.AddWithValue("@unknown_69", record.Deity);
             cmd.Parameters.AddWithValue("@skill_percent_chance", record.Skill_Percent_Chance);
             cmd.Parameters.AddWithValue("@skill_max_change", record.Skill_Max_Change);
-            cmd.Parameters.AddWithValue("@skill_id", record.Skill_ID);
+            cmd.Parameters.AddWithValue("@skill_id", (uint)record.Skill_ID);
             cmd.Parameters.AddWithValue("@unknown_73", record.Unknown_73);
             cmd.Parameters.AddWithValue("@unknown_74", record.Unknown_74);
             cmd.Parameters.AddWithValue("@unknown_75", record.Unknown_75);
@@ -634,7 +634,7 @@ public class ItemRepository
         record.Deity = reader.GetFieldValue<uint>(reader.GetOrdinal("unknown_69"));
         record.Skill_Percent_Chance = reader.GetFieldValue<uint>(reader.GetOrdinal("skill_percent_chance"));
         record.Skill_Max_Change = reader.GetFieldValue<uint>(reader.GetOrdinal("skill_max_change"));
-        record.Skill_ID = reader.GetFieldValue<uint>(reader.GetOrdinal("skill_id"));
+        record.Skill_ID = (EQSkill)reader.GetFieldValue<uint>(reader.GetOrdinal("skill_id"));
         record.Unknown_73 = reader.GetFieldValue<uint>(reader.GetOrdinal("unknown_73"));
         record.Unknown_74 = reader.GetFieldValue<uint>(reader.GetOrdinal("unknown_74"));
         record.Unknown_75 = reader.GetFieldValue<uint>(reader.GetOrdinal("unknown_75"));

@@ -36,6 +36,8 @@ public class HealingCoordinator
 
     // Why each screened-out healer cannot heal, replaced as a whole on each reassignment.  Guarded by _lock.
     private Dictionary<EntityId, string> _healerWarnings = new Dictionary<EntityId, string>();
+    // Characters the agent ignores: never a ward, never a healer, not shown.  Guarded by _lock.
+    private readonly HashSet<EntityId> _ignored = new HashSet<EntityId>();
 
     //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
     // Instance
@@ -70,12 +72,12 @@ public class HealingCoordinator
     //
     // Makes an entity a ward, creating its WardWatch and recording it in the fight log.  An entity already registered
     // keeps its existing WardWatch.  Healers are reassigned in either case, since a ward registered again may have
-    // changed zones.  An EntityId of None is rejected.
+    // changed zones.  An EntityId of None is rejected, and so is an ignored entity.
     //
     // ward:  The EntityId of the entity to watch.
     // time:  The time of the packet that made the entity a ward.
     //
-    // Returns the ward's WardWatch, or null when the EntityId is None.
+    // Returns the ward's WardWatch, or null when the EntityId is None or the entity is ignored.
     //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
     public WardWatch? RegisterWard(EntityId ward, DateTime time)
     {
@@ -83,6 +85,19 @@ public class HealingCoordinator
         {
             DebugLog.Write(LogChannel.Healing, "HealingCoordinator.RegisterWard: entityId is None, not registered.",
                 LogLevel.Warn);
+            return null;
+        }
+
+        bool ignored;
+        lock (_lock)
+        {
+            ignored = _ignored.Contains(ward);
+        }
+
+        if (ignored)
+        {
+            DebugLog.Write(LogChannel.Healing, "HealingCoordinator.RegisterWard: ward " + ward
+                + " is ignored, not registered.", defaultLoglevel);
             return null;
         }
 
@@ -153,6 +168,84 @@ public class HealingCoordinator
         DebugLog.Write(LogChannel.Healing, "HealingCoordinator.UnregisterWard: ward " + ward + " unregistered.",
             defaultLoglevel);
         Reassign();
+        return true;
+    }
+
+    //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+    // Ignore
+    //
+    // Makes the healing agent ignore a character: it is never a ward, never a healer, and not shown.  When the character
+    // is a ward, its WardWatch is discarded and healers are reassigned.  The character stays ignored for this run.
+    //
+    // name:  The character's name, compared without regard to letter case.
+    //
+    // Returns true if a character with that name is known, false otherwise.
+    //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+    public bool Ignore(string name)
+    {
+        Character? character = CharacterRepository.Instance.GetByName(name);
+        if (character == null)
+        {
+            DebugLog.Write(LogChannel.Healing, "HealingCoordinator.Ignore: no character named '" + name
+                + "'; nothing ignored.", LogLevel.Warn);
+            return false;
+        }
+
+        bool removed;
+        lock (_lock)
+        {
+            _ignored.Add(character.EntityId);
+            removed = _watchesByWard.Remove(character.EntityId);
+        }
+
+        if (!removed)
+        {
+            DebugLog.Write(LogChannel.Healing, "HealingCoordinator.Ignore: '" + character.Name + "' ignored; was not a "
+                + "ward.", defaultLoglevel);
+            return true;
+        }
+
+        DebugLog.Write(LogChannel.Healing, "HealingCoordinator.Ignore: '" + character.Name + "' ignored; ward "
+            + character.EntityId + " unregistered, reassigning.", defaultLoglevel);
+        Reassign();
+        return true;
+    }
+
+    //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+    // Unignore
+    //
+    // Ends the ignoring of a character.  When the character is placed in a zone, it is registered as a ward at once,
+    // with the current time, which reassigns healers.  A character that is not placed waits for its next zone entry.
+    //
+    // name:  The character's name, compared without regard to letter case.
+    //
+    // Returns true if a character with that name is known, false otherwise.
+    //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+    public bool Unignore(string name)
+    {
+        Character? character = CharacterRepository.Instance.GetByName(name);
+        if (character == null)
+        {
+            DebugLog.Write(LogChannel.Healing, "HealingCoordinator.Unignore: no character named '" + name
+                + "'; nothing changed.", LogLevel.Warn);
+            return false;
+        }
+
+        lock (_lock)
+        {
+            _ignored.Remove(character.EntityId);
+        }
+
+        if (!character.ZoneId.Exists || !character.SpawnId.Exists)
+        {
+            DebugLog.Write(LogChannel.Healing, "HealingCoordinator.Unignore: '" + character.Name + "' no longer "
+                + "ignored; not placed in a zone, not registered.", defaultLoglevel);
+            return true;
+        }
+
+        DebugLog.Write(LogChannel.Healing, "HealingCoordinator.Unignore: '" + character.Name + "' no longer ignored; "
+            + "registering as a ward.", defaultLoglevel);
+        RegisterWard(character.EntityId, DateTime.UtcNow);
         return true;
     }
 

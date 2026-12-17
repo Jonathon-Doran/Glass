@@ -174,7 +174,7 @@ public class HandleDeath : OpcodeHandler
             SpawnId spawnId = (SpawnId)_extractor.GetUIntAt(_spawnId_Slot);
             SpawnId killerId = (SpawnId)_extractor.GetUIntAt(_killerId_Slot);
             SpellId spellId = (SpellId)_extractor.GetUIntAt(_spellId_Slot);
-            uint skillId = _extractor.GetUIntAt(_skill_Slot);
+            EQSkill skillId = (EQSkill)_extractor.GetUIntAt(_skill_Slot);
 
             targetName = ZoneRepository.Instance.LookupSpawnName(zoneId, spawnId);
             killerName = ZoneRepository.Instance.LookupSpawnName(zoneId, killerId);

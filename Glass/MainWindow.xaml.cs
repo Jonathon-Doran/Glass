@@ -1,4 +1,5 @@
-﻿using Glass.Agents.Loadout;
+﻿using Glass.Agents.Healing;
+using Glass.Agents.Loadout;
 using Glass.ClientUI;
 using Glass.Core;
 using Glass.Core.Logging;
@@ -568,6 +569,40 @@ public partial class MainWindow : Window
                     LoadoutAdvisor.RecommendHeals(character);
                     break;
                 }
+            case "ignore":
+                {
+                    if (parts.Length < 2)
+                    {
+                        DebugLog.Write(LogChannel.Console, "Usage: /ignore <character name>", LogLevel.Info);
+                        break;
+                    }
+
+                    if (!HealingCoordinator.Instance.Ignore(parts[1]))
+                    {
+                        DebugLog.Write(LogChannel.Console, "No character named '" + parts[1] + "'.", LogLevel.Info);
+                        break;
+                    }
+
+                    DebugLog.Write(LogChannel.Console, "Ignoring " + parts[1] + ".", LogLevel.Info);
+                    break;
+                }
+            case "unignore":
+                {
+                    if (parts.Length < 2)
+                    {
+                        DebugLog.Write(LogChannel.Console, "Usage: /unignore <character name>", LogLevel.Info);
+                        break;
+                    }
+
+                    if (!HealingCoordinator.Instance.Unignore(parts[1]))
+                    {
+                        DebugLog.Write(LogChannel.Console, "No character named '" + parts[1] + "'.", LogLevel.Info);
+                        break;
+                    }
+
+                    DebugLog.Write(LogChannel.Console, parts[1] + " is no longer ignored.", LogLevel.Info);
+                    break;
+                }
             default:
                 DebugLog.Write(LogChannel.Console, $"Unknown command: {parts[0]}", LogLevel.Info);
                 ShowLocalCommandUsage();
@@ -582,6 +617,8 @@ public partial class MainWindow : Window
         DebugLog.Write(LogChannel.Console, "ucs {on,off}:   turn the UCS service on or off", LogLevel.Info);
         DebugLog.Write(LogChannel.Console, "rankheals <name>:  rank the heal spells in a character's spellbook", LogLevel.Info);
         DebugLog.Write(LogChannel.Console, "recommendheals <name>:  recommend heal spells for a character's loadout", LogLevel.Info);
+        DebugLog.Write(LogChannel.Console, "ignore <name>:  the healing agent ignores a character (not a ward, not a healer)", LogLevel.Info);
+        DebugLog.Write(LogChannel.Console, "unignore <name>:  the healing agent stops ignoring a character", LogLevel.Info);
     }
 
     //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
