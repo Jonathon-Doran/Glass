@@ -161,6 +161,16 @@ public class HandleDamage : OpcodeHandler
                     + targetName + "' has flag 0x10 (spell landing), spell " + spellId + "; not passed", LogLevel.Trace);
                 return;
             }
+
+            if (spellId == SpellId.None)
+            {
+                MobRepository.Instance.RecordMeleeOnOurs(attacker, damage, metadata.Timestamp);
+            }
+            else
+            {
+                DebugLog.Write(LogChannel.Opcodes, "HandleDamage.HandleZoneToClient: " + attackerName + " on '"
+                    + targetName + "' is spell " + spellId + " damage, not recorded as melee", LogLevel.Trace);
+            }
         }
         finally
         {

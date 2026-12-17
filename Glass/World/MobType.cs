@@ -1,4 +1,5 @@
-﻿using System;
+﻿using Glass.Core;
+using System;
 
 namespace Glass.World;
 
@@ -8,8 +9,9 @@ namespace Glass.World;
 // Record for one type of mob in one zone, identified by the zone and the spawn name with its trailing
 // instance digits removed.  MobTypeId is the Glass-assigned identifier and is the MobTypes row id.  The
 // ZoneEntry fields hold the values from the most recent ZoneEntry of this type, except the level range,
-// which widens to cover every level seen.  The combat fields accumulate across sightings and are zero
-// until combat observations are recorded.
+// which widens to cover every level seen.  The combat fields accumulate across every mob of this type: each
+// measured quantity is a running summary of its observations, and the win and loss counts are totals.  All are
+// zero until combat observations are recorded.
 //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 public class MobType
 {
@@ -33,14 +35,12 @@ public class MobType
     public uint Sightings;
 
     // Combat, accumulated.
-    public uint HitsObserved;
-    public ulong DamageTotal;
-    public uint DamageMax;
-    public ulong AttackIntervalSumMs;
-    public uint AttackIntervalCount;
+    public RunningSummary HitSize = new RunningSummary("HP");                   // damage per hit on our characters
+    public RunningSummary DamageRate = new RunningSummary("HP/s");              // damage taken by our characters, one observation per fight
+    public RunningSummary FightTimeMs = new RunningSummary("ms");               // fight time, one observation per win
+    public RunningSummary MaxHp = new RunningSummary("HP");                     // max HP estimate, one observation per fight
     public uint SpellsCast;
-    public uint ManaPool;
-    public uint MaxHp;
-    public uint Kills;
-    public uint Deaths;
+    public RunningSummary ManaPool = new RunningSummary("mana");                // mana pool estimate, one observation per mob measured
+    public uint Wins;                                                           // mobs of this type our characters killed
+    public uint Losses;                                                         // our characters killed by this type
 }

@@ -587,6 +587,10 @@ public class Database
         {
             ApplyMigration(conn, 79, Migration_079);
         }
+        if (version < 80)
+        {
+            ApplyMigration(conn, 80, Migration_080);
+        }
     }
 
     private int GetSchemaVersion()
@@ -2122,6 +2126,44 @@ public class Database
         INSERT OR IGNORE INTO Accounts (account_id)
             SELECT DISTINCT account_id FROM Characters;
     ";
+
+    private const string Migration_080 = @"
+        ALTER TABLE MobTypes DROP COLUMN attack_interval_sum_ms;
+        ALTER TABLE MobTypes DROP COLUMN attack_interval_count;
+        ALTER TABLE MobTypes DROP COLUMN max_hp;
+        ALTER TABLE MobTypes DROP COLUMN mana_pool;
+
+        ALTER TABLE MobTypes RENAME COLUMN kills TO wins;                                       -- mobs of this type our characters killed
+        ALTER TABLE MobTypes RENAME COLUMN deaths TO losses;                                    -- our characters killed by this type
+
+        ALTER TABLE MobTypes ADD COLUMN damage_sum_squares      REAL    NOT NULL DEFAULT 0;     -- HP squared, per hit
+        ALTER TABLE MobTypes ADD COLUMN damage_min              INTEGER NOT NULL DEFAULT 0;     -- HP, per hit
+
+        ALTER TABLE MobTypes ADD COLUMN damage_rate_count       INTEGER NOT NULL DEFAULT 0;     -- fights
+        ALTER TABLE MobTypes ADD COLUMN damage_rate_sum         REAL    NOT NULL DEFAULT 0;     -- HP per second
+        ALTER TABLE MobTypes ADD COLUMN damage_rate_sum_squares REAL    NOT NULL DEFAULT 0;     -- (HP per second) squared
+        ALTER TABLE MobTypes ADD COLUMN damage_rate_min         REAL    NOT NULL DEFAULT 0;     -- HP per second
+        ALTER TABLE MobTypes ADD COLUMN damage_rate_max         REAL    NOT NULL DEFAULT 0;     -- HP per second
+
+        ALTER TABLE MobTypes ADD COLUMN fight_time_count        INTEGER NOT NULL DEFAULT 0;     -- wins
+        ALTER TABLE MobTypes ADD COLUMN fight_time_sum_ms       INTEGER NOT NULL DEFAULT 0;     -- ms
+        ALTER TABLE MobTypes ADD COLUMN fight_time_sum_squares  REAL    NOT NULL DEFAULT 0;     -- ms squared
+        ALTER TABLE MobTypes ADD COLUMN fight_time_min_ms       INTEGER NOT NULL DEFAULT 0;     -- ms
+        ALTER TABLE MobTypes ADD COLUMN fight_time_max_ms       INTEGER NOT NULL DEFAULT 0;     -- ms
+
+        ALTER TABLE MobTypes ADD COLUMN max_hp_count            INTEGER NOT NULL DEFAULT 0;     -- fights with an estimate
+        ALTER TABLE MobTypes ADD COLUMN max_hp_sum              REAL    NOT NULL DEFAULT 0;     -- HP
+        ALTER TABLE MobTypes ADD COLUMN max_hp_sum_squares      REAL    NOT NULL DEFAULT 0;     -- HP squared
+        ALTER TABLE MobTypes ADD COLUMN max_hp_min              REAL    NOT NULL DEFAULT 0;     -- HP
+        ALTER TABLE MobTypes ADD COLUMN max_hp_max              REAL    NOT NULL DEFAULT 0;     -- HP
+
+        ALTER TABLE MobTypes ADD COLUMN mana_pool_count         INTEGER NOT NULL DEFAULT 0;     -- mobs with an estimate
+        ALTER TABLE MobTypes ADD COLUMN mana_pool_sum           REAL    NOT NULL DEFAULT 0;     -- mana
+        ALTER TABLE MobTypes ADD COLUMN mana_pool_sum_squares   REAL    NOT NULL DEFAULT 0;     -- mana squared
+        ALTER TABLE MobTypes ADD COLUMN mana_pool_min           REAL    NOT NULL DEFAULT 0;     -- mana
+        ALTER TABLE MobTypes ADD COLUMN mana_pool_max           REAL    NOT NULL DEFAULT 0;     -- mana
+    ";
+
     //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
     private const string Schema = @"

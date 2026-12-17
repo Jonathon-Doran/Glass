@@ -18,4 +18,5 @@ public abstract class Entity
     public string Name { get; set; } = string.Empty;
     public long CurrentHP { get; set; } = 0;
     public ulong MaxHP { get; set; } = 0;
+    public bool DeathReported { get; set; } = false;
 }

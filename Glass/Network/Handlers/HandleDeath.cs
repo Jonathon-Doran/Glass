@@ -1,6 +1,7 @@
 ﻿using Glass.Agents.Healing;
 using Glass.Core;
 using Glass.Core.Logging;
+using Glass.Core.Signals;
 using Glass.Data.Models;
 using Glass.Data.Reference;
 using Glass.Data.Repositories;
@@ -118,15 +119,28 @@ public class HandleDeath : OpcodeHandler
             return;
         }
 
-        EntityId entity = ZoneRepository.Instance.ResolveEntityId(metadata.Session.ZoneId, (SpawnId)spawnId);
-        if (entity.Exists == false)
+        ZoneId zoneId = metadata.Session.ZoneId;
+        Entity? entity = ZoneRepository.Instance.LookupEntity(zoneId, (SpawnId)spawnId);
+        if (entity == null)
         {
             DebugLog.Write(LogChannel.Opcodes, "HandleDeath.HandleZoneToClient: spawnId=0x" + spawnId.ToString("X4")
-                + " in zoneId=" + metadata.Session.ZoneId + " has no entity; death not passed.", LogLevel.Trace);
+                + " in zoneId=" + zoneId + " has no entity; death not passed.", LogLevel.Trace);
             return;
         }
 
-        HealingCoordinator.Instance.OnDeath(entity, metadata.Timestamp);
+        if (entity.DeathReported)
+        {
+            DebugLog.Write(LogChannel.Opcodes, "HandleDeath.HandleZoneToClient: '" + entity.Name + "' "
+                + entity.EntityId + " death already reported; copy ignored.", LogLevel.Trace);
+            return;
+        }
+
+        entity.DeathReported = true;
+        EntityId killer = ZoneRepository.Instance.ResolveEntityId(zoneId, (SpawnId)killerId);
+
+        DebugLog.Write(LogChannel.Opcodes, "HandleDeath.HandleZoneToClient: '" + entity.Name + "' " + entity.EntityId
+            + " died, killer " + killer + "; death signal published.", LogLevel.Trace);
+        GlassContext.SignalBus.Publish(new SignalEntityDied(entity.EntityId, killer, metadata.Timestamp));
     }
 
     ///////////////////////////////////////////////////////////////////////////////////////////////

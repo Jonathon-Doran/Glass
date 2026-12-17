@@ -1,4 +1,6 @@
-﻿using Glass.Core.Logging;
+﻿using Glass.Core;
+using Glass.Core.Logging;
+using Glass.Core.Signals;
 using Glass.World;
 using System;
 using System.Collections.Generic;
@@ -49,8 +51,8 @@ public class MobRepository
     //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
     // MobRepository
     //
-    // Private constructor. Initializes empty caches.  The spawn table is a nested dictionary keyed by zone
-    // id in the outer dictionary and spawn id in the inner dictionary.
+    // Private constructor. Initializes empty caches and subscribes to deaths.  The spawn table is a nested dictionary
+    // keyed by zone id in the outer dictionary and spawn id in the inner dictionary.
     //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
     private MobRepository()
     {
@@ -59,7 +61,9 @@ public class MobRepository
         _typesByZone = new Dictionary<ZoneId, Dictionary<string, MobType>>();
         _spawnsByZone = new Dictionary<ZoneId, Dictionary<SpawnId, Spawn>>();
         _spawnsByEntityId = new Dictionary<EntityId, Spawn>();
-        DebugLog.Write(LogChannel.Database, "MobRepository: singleton instance created with empty caches.", defaultLoglevel);
+        GlassContext.SignalBus.Subscribe<SignalEntityDied>(OnEntityDied);
+        DebugLog.Write(LogChannel.Database, "MobRepository: singleton instance created with empty caches, subscribed "
+            + "to deaths.", defaultLoglevel);
     }
 
     //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -285,6 +289,158 @@ public class MobRepository
         DebugLog.Write(LogChannel.Database, "MobRepository.TryGetTypeByMobId: mobId=" + mobId + " not cached.",
             defaultLoglevel);
         return false;
+    }
+
+    //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+    // RecordMeleeOnOurs
+    //
+    // Records one melee swing by a spawn at one of our characters or companions.  Spell damage is not recorded here;
+    // it has its own recording path.  The spawn's first swing, hit or miss, sets its FirstEngaged time.  A hit (damage
+    // above 0) is added to the spawn's FightDamageHp and to its MobType's HitSize.  A miss (damage 0) adds nothing
+    // further.  A negative damage value is not recorded at all.  An attacker that is not a stored spawn is ignored, as
+    // is a spawn whose MobType is not cached.
+    //
+    // attacker:  The EntityId of the attacker.
+    // damageHp:  The damage of the swing in HP, as read from the damage message.
+    // time:      The time of the packet that carried the swing.
+    //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+    public void RecordMeleeOnOurs(EntityId attacker, int damageHp, DateTime time)
+    {
+        if (!_spawnsByEntityId.TryGetValue(attacker, out Spawn? spawn))
+        {
+            DebugLog.Write(LogChannel.Database, "MobRepository.RecordMeleeOnOurs: attacker " + attacker
+                + " is not a stored spawn, not recorded.", defaultLoglevel);
+            return;
+        }
+
+        if (damageHp < 0)
+        {
+            DebugLog.Write(LogChannel.Database, "MobRepository.RecordMeleeOnOurs: '" + spawn.Name + "' " + attacker
+                + " damage " + damageHp + " HP is negative, not recorded.", defaultLoglevel);
+            return;
+        }
+
+        if (spawn.FirstEngaged == null)
+        {
+            spawn.FirstEngaged = time;
+            DebugLog.Write(LogChannel.Database, "MobRepository.RecordMeleeOnOurs: '" + spawn.Name + "' " + attacker
+                + " engaged at " + time.ToString("yyyy-MM-dd HH:mm:ss.fff") + ".", defaultLoglevel);
+        }
+
+        if (damageHp == 0)
+        {
+            DebugLog.Write(LogChannel.Database, "MobRepository.RecordMeleeOnOurs: '" + spawn.Name + "' " + attacker
+                + " missed.", defaultLoglevel);
+            return;
+        }
+
+        spawn.FightDamageHp += (ulong)damageHp;
+
+        if (!_typesById.TryGetValue(spawn.MobId, out MobType? mobType))
+        {
+            DebugLog.Write(LogChannel.Database, "MobRepository.RecordMeleeOnOurs: '" + spawn.Name + "' " + attacker
+                + " mobId=" + spawn.MobId + " is not cached, hit of " + damageHp + " HP not added to its type.",
+                LogLevel.Warn);
+            return;
+        }
+
+        mobType.HitSize.Add(damageHp);
+        DebugLog.Write(LogChannel.Database, "MobRepository.RecordMeleeOnOurs: '" + spawn.Name + "' " + attacker
+            + " hit for " + damageHp + " HP, fight total " + spawn.FightDamageHp + " HP.", defaultLoglevel);
+    }
+
+    //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+    // OnEntityDied
+    //
+    // Receives the death of an entity and records it when the entity is a stored mob spawn.  A death of any other kind
+    // of entity is ignored.  A kill by a character, pet, warder or mercenary counts as a win for the spawn's MobType.
+    // When the spawn has a FirstEngaged time, the time from FirstEngaged to the death is added to the type's
+    // FightTimeMs, and the spawn's FightDamageHp divided by that time is added to its DamageRate.  The type's row is
+    // then written, except when world data writes are disabled or the type has a temporary id.  A death by any other
+    // killer adds nothing.
+    //
+    // signal:  The EntityId of the entity that died, its killer, and the time of the death.
+    //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+    private void OnEntityDied(SignalEntityDied signal)
+    {
+        EntityId mob = signal.EntityId;
+        EntityId killer = signal.Killer;
+
+        if (mob.Type != EntityType.Mob)
+        {
+            DebugLog.Write(LogChannel.Database, "MobRepository.OnEntityDied: " + mob + " is not a mob, not recorded.",
+                defaultLoglevel);
+            return;
+        }
+
+        if (!_spawnsByEntityId.TryGetValue(mob, out Spawn? spawn))
+        {
+            DebugLog.Write(LogChannel.Database, "MobRepository.OnEntityDied: " + mob
+                + " is not a stored spawn, not recorded.", LogLevel.Warn);
+            return;
+        }
+
+        if (!_typesById.TryGetValue(spawn.MobId, out MobType? mobType))
+        {
+            DebugLog.Write(LogChannel.Database, "MobRepository.OnEntityDied: '" + spawn.Name + "' " + mob
+                + " mobId=" + spawn.MobId + " is not cached, death not recorded.", LogLevel.Warn);
+            return;
+        }
+
+        bool killedByOurs = (killer.Type == EntityType.Character) || (killer.Type == EntityType.Pet)
+            || (killer.Type == EntityType.Warder) || (killer.Type == EntityType.Mercenary);
+        if (killedByOurs == false)
+        {
+            DebugLog.Write(LogChannel.Database, "MobRepository.OnEntityDied: '" + spawn.Name + "' " + mob
+                + " killed by " + killer + " of type " + killer.Type + ", not a win, nothing added.", defaultLoglevel);
+            return;
+        }
+
+        mobType.Wins++;
+        DebugLog.Write(LogChannel.Database, "MobRepository.OnEntityDied: '" + spawn.Name + "' " + mob + " killed by "
+            + killer + ", type '" + mobType.BaseName + "' now " + mobType.Wins + " wins.", defaultLoglevel);
+
+        if (spawn.FirstEngaged == null)
+        {
+            DebugLog.Write(LogChannel.Database, "MobRepository.OnEntityDied: '" + spawn.Name + "' " + mob
+                + " never swung at our characters, no fight time or damage rate.", defaultLoglevel);
+        }
+        else
+        {
+            double fightMs = (signal.Time - spawn.FirstEngaged.Value).TotalMilliseconds;
+            if (fightMs <= 0.0)
+            {
+                DebugLog.Write(LogChannel.Database, "MobRepository.OnEntityDied: '" + spawn.Name + "' " + mob
+                    + " fight time " + fightMs + " ms is not positive, no fight time or damage rate.", LogLevel.Warn);
+            }
+            else
+            {
+                double damageRate = spawn.FightDamageHp / (fightMs / 1000.0);
+                mobType.FightTimeMs.Add(fightMs);
+                mobType.DamageRate.Add(damageRate);
+                DebugLog.Write(LogChannel.Database, "MobRepository.OnEntityDied: '" + spawn.Name + "' " + mob
+                    + " fight " + fightMs + " ms, " + spawn.FightDamageHp + " HP dealt to our characters, "
+                    + damageRate.ToString("F2") + " HP per second.", defaultLoglevel);
+            }
+        }
+
+        if (Database.WorldWritesEnabled == false)
+        {
+            DebugLog.Write(LogChannel.Database, "MobRepository.OnEntityDied: world writes disabled, type '"
+                + mobType.BaseName + "' not written.", defaultLoglevel);
+            return;
+        }
+
+        if ((uint)mobType.Id > _nextTemporaryMobId)
+        {
+            DebugLog.Write(LogChannel.Database, "MobRepository.OnEntityDied: type '" + mobType.BaseName + "' has "
+                + "temporary id=" + mobType.Id + ", not written.", defaultLoglevel);
+            return;
+        }
+
+        bool written = MobTypeGateway.Instance.Update(mobType);
+        DebugLog.Write(LogChannel.Database, "MobRepository.OnEntityDied: type '" + mobType.BaseName + "' id="
+            + mobType.Id + (written ? " written." : " not written."), defaultLoglevel);
     }
 
     //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

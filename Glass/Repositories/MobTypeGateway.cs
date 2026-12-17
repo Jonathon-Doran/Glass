@@ -16,6 +16,17 @@ public class MobTypeGateway
 {
     private static MobTypeGateway? _instance = null;
 
+    // Every MobTypes column, in the order ReadRecord reads them.
+    private const string SelectColumns = @"
+                   id, zone_id, base_name, model, class, body_type, size, walk_speed, run_speed,
+                   level_min, level_max, first_seen, last_seen, sightings,
+                   hits_observed, damage_total, damage_sum_squares, damage_min, damage_max,
+                   damage_rate_count, damage_rate_sum, damage_rate_sum_squares, damage_rate_min, damage_rate_max,
+                   fight_time_count, fight_time_sum_ms, fight_time_sum_squares, fight_time_min_ms, fight_time_max_ms,
+                   max_hp_count, max_hp_sum, max_hp_sum_squares, max_hp_min, max_hp_max,
+                   mana_pool_count, mana_pool_sum, mana_pool_sum_squares, mana_pool_min, mana_pool_max,
+                   spells_cast, wins, losses";
+
     //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
     // Instance
     //
@@ -91,12 +102,20 @@ public class MobTypeGateway
         cmd.CommandText = @"
             INSERT INTO MobTypes (zone_id, base_name, model, class, body_type, size, walk_speed, run_speed,
                                   level_min, level_max, first_seen, last_seen, sightings,
-                                  hits_observed, damage_total, damage_max, attack_interval_sum_ms,
-                                  attack_interval_count, spells_cast, mana_pool, max_hp, kills, deaths)
+                                  hits_observed, damage_total, damage_sum_squares, damage_min, damage_max,
+                                  damage_rate_count, damage_rate_sum, damage_rate_sum_squares, damage_rate_min, damage_rate_max,
+                                  fight_time_count, fight_time_sum_ms, fight_time_sum_squares, fight_time_min_ms, fight_time_max_ms,
+                                  max_hp_count, max_hp_sum, max_hp_sum_squares, max_hp_min, max_hp_max,
+                                  mana_pool_count, mana_pool_sum, mana_pool_sum_squares, mana_pool_min, mana_pool_max,
+                                  spells_cast, wins, losses)
             VALUES (@zone_id, @base_name, @model, @class, @body_type, @size, @walk_speed, @run_speed,
                     @level_min, @level_max, @first_seen, @last_seen, @sightings,
-                    @hits_observed, @damage_total, @damage_max, @attack_interval_sum_ms,
-                    @attack_interval_count, @spells_cast, @mana_pool, @max_hp, @kills, @deaths);
+                    @hits_observed, @damage_total, @damage_sum_squares, @damage_min, @damage_max,
+                    @damage_rate_count, @damage_rate_sum, @damage_rate_sum_squares, @damage_rate_min, @damage_rate_max,
+                    @fight_time_count, @fight_time_sum_ms, @fight_time_sum_squares, @fight_time_min_ms, @fight_time_max_ms,
+                    @max_hp_count, @max_hp_sum, @max_hp_sum_squares, @max_hp_min, @max_hp_max,
+                    @mana_pool_count, @mana_pool_sum, @mana_pool_sum_squares, @mana_pool_min, @mana_pool_max,
+                    @spells_cast, @wins, @losses);
             SELECT last_insert_rowid();";
         AddParameters(cmd, mobType);
 
@@ -151,10 +170,20 @@ public class MobTypeGateway
                 size = @size, walk_speed = @walk_speed, run_speed = @run_speed,
                 level_min = @level_min, level_max = @level_max,
                 first_seen = @first_seen, last_seen = @last_seen, sightings = @sightings,
-                hits_observed = @hits_observed, damage_total = @damage_total, damage_max = @damage_max,
-                attack_interval_sum_ms = @attack_interval_sum_ms, attack_interval_count = @attack_interval_count,
-                spells_cast = @spells_cast, mana_pool = @mana_pool, max_hp = @max_hp,
-                kills = @kills, deaths = @deaths
+                hits_observed = @hits_observed, damage_total = @damage_total, damage_sum_squares = @damage_sum_squares,
+                damage_min = @damage_min, damage_max = @damage_max,
+                damage_rate_count = @damage_rate_count, damage_rate_sum = @damage_rate_sum,
+                damage_rate_sum_squares = @damage_rate_sum_squares, damage_rate_min = @damage_rate_min,
+                damage_rate_max = @damage_rate_max,
+                fight_time_count = @fight_time_count, fight_time_sum_ms = @fight_time_sum_ms,
+                fight_time_sum_squares = @fight_time_sum_squares, fight_time_min_ms = @fight_time_min_ms,
+                fight_time_max_ms = @fight_time_max_ms,
+                max_hp_count = @max_hp_count, max_hp_sum = @max_hp_sum, max_hp_sum_squares = @max_hp_sum_squares,
+                max_hp_min = @max_hp_min, max_hp_max = @max_hp_max,
+                mana_pool_count = @mana_pool_count, mana_pool_sum = @mana_pool_sum,
+                mana_pool_sum_squares = @mana_pool_sum_squares, mana_pool_min = @mana_pool_min,
+                mana_pool_max = @mana_pool_max,
+                spells_cast = @spells_cast, wins = @wins, losses = @losses
             WHERE id = @id";
         cmd.Parameters.AddWithValue("@id", mobType.Id.Value);
         AddParameters(cmd, mobType);
@@ -195,16 +224,40 @@ public class MobTypeGateway
         cmd.Parameters.AddWithValue("@first_seen", mobType.FirstSeen.ToString("o"));
         cmd.Parameters.AddWithValue("@last_seen", mobType.LastSeen.ToString("o"));
         cmd.Parameters.AddWithValue("@sightings", mobType.Sightings);
-        cmd.Parameters.AddWithValue("@hits_observed", mobType.HitsObserved);
-        cmd.Parameters.AddWithValue("@damage_total", mobType.DamageTotal);
-        cmd.Parameters.AddWithValue("@damage_max", mobType.DamageMax);
-        cmd.Parameters.AddWithValue("@attack_interval_sum_ms", mobType.AttackIntervalSumMs);
-        cmd.Parameters.AddWithValue("@attack_interval_count", mobType.AttackIntervalCount);
+
+        cmd.Parameters.AddWithValue("@hits_observed", mobType.HitSize.Count);
+        cmd.Parameters.AddWithValue("@damage_total", mobType.HitSize.Sum);
+        cmd.Parameters.AddWithValue("@damage_sum_squares", mobType.HitSize.SumSquares);
+        cmd.Parameters.AddWithValue("@damage_min", mobType.HitSize.Min);
+        cmd.Parameters.AddWithValue("@damage_max", mobType.HitSize.Max);
+
+        cmd.Parameters.AddWithValue("@damage_rate_count", mobType.DamageRate.Count);
+        cmd.Parameters.AddWithValue("@damage_rate_sum", mobType.DamageRate.Sum);
+        cmd.Parameters.AddWithValue("@damage_rate_sum_squares", mobType.DamageRate.SumSquares);
+        cmd.Parameters.AddWithValue("@damage_rate_min", mobType.DamageRate.Min);
+        cmd.Parameters.AddWithValue("@damage_rate_max", mobType.DamageRate.Max);
+
+        cmd.Parameters.AddWithValue("@fight_time_count", mobType.FightTimeMs.Count);
+        cmd.Parameters.AddWithValue("@fight_time_sum_ms", mobType.FightTimeMs.Sum);
+        cmd.Parameters.AddWithValue("@fight_time_sum_squares", mobType.FightTimeMs.SumSquares);
+        cmd.Parameters.AddWithValue("@fight_time_min_ms", mobType.FightTimeMs.Min);
+        cmd.Parameters.AddWithValue("@fight_time_max_ms", mobType.FightTimeMs.Max);
+
+        cmd.Parameters.AddWithValue("@max_hp_count", mobType.MaxHp.Count);
+        cmd.Parameters.AddWithValue("@max_hp_sum", mobType.MaxHp.Sum);
+        cmd.Parameters.AddWithValue("@max_hp_sum_squares", mobType.MaxHp.SumSquares);
+        cmd.Parameters.AddWithValue("@max_hp_min", mobType.MaxHp.Min);
+        cmd.Parameters.AddWithValue("@max_hp_max", mobType.MaxHp.Max);
+
+        cmd.Parameters.AddWithValue("@mana_pool_count", mobType.ManaPool.Count);
+        cmd.Parameters.AddWithValue("@mana_pool_sum", mobType.ManaPool.Sum);
+        cmd.Parameters.AddWithValue("@mana_pool_sum_squares", mobType.ManaPool.SumSquares);
+        cmd.Parameters.AddWithValue("@mana_pool_min", mobType.ManaPool.Min);
+        cmd.Parameters.AddWithValue("@mana_pool_max", mobType.ManaPool.Max);
+
         cmd.Parameters.AddWithValue("@spells_cast", mobType.SpellsCast);
-        cmd.Parameters.AddWithValue("@mana_pool", mobType.ManaPool);
-        cmd.Parameters.AddWithValue("@max_hp", mobType.MaxHp);
-        cmd.Parameters.AddWithValue("@kills", mobType.Kills);
-        cmd.Parameters.AddWithValue("@deaths", mobType.Deaths);
+        cmd.Parameters.AddWithValue("@wins", mobType.Wins);
+        cmd.Parameters.AddWithValue("@losses", mobType.Losses);
     }
 
     //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -223,11 +276,7 @@ public class MobTypeGateway
         conn.Open();
 
         using SqliteCommand cmd = conn.CreateCommand();
-        cmd.CommandText = @"
-            SELECT id, zone_id, base_name, model, class, body_type, size, walk_speed, run_speed,
-                   level_min, level_max, first_seen, last_seen, sightings,
-                   hits_observed, damage_total, damage_max, attack_interval_sum_ms,
-                   attack_interval_count, spells_cast, mana_pool, max_hp, kills, deaths
+        cmd.CommandText = "SELECT " + SelectColumns + @"
             FROM MobTypes
             ORDER BY id";
 
@@ -264,11 +313,7 @@ public class MobTypeGateway
         conn.Open();
 
         using SqliteCommand cmd = conn.CreateCommand();
-        cmd.CommandText = @"
-            SELECT id, zone_id, base_name, model, class, body_type, size, walk_speed, run_speed,
-                   level_min, level_max, first_seen, last_seen, sightings,
-                   hits_observed, damage_total, damage_max, attack_interval_sum_ms,
-                   attack_interval_count, spells_cast, mana_pool, max_hp, kills, deaths
+        cmd.CommandText = "SELECT " + SelectColumns + @"
             FROM MobTypes
             WHERE zone_id = @zone_id
             ORDER BY id";
@@ -317,11 +362,7 @@ public class MobTypeGateway
         conn.Open();
 
         using SqliteCommand cmd = conn.CreateCommand();
-        cmd.CommandText = @"
-            SELECT id, zone_id, base_name, model, class, body_type, size, walk_speed, run_speed,
-                   level_min, level_max, first_seen, last_seen, sightings,
-                   hits_observed, damage_total, damage_max, attack_interval_sum_ms,
-                   attack_interval_count, spells_cast, mana_pool, max_hp, kills, deaths
+        cmd.CommandText = "SELECT " + SelectColumns + @"
             FROM MobTypes
             WHERE zone_id = @zone_id AND base_name = @base_name";
         cmd.Parameters.AddWithValue("@zone_id", zoneId.Value);
@@ -344,8 +385,8 @@ public class MobTypeGateway
     //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
     // ReadRecord
     //
-    // Builds a MobType record from the current row of a reader positioned on a MobTypes SELECT that lists
-    // every column in table order.
+    // Builds a MobType record from the current row of a reader positioned on a MobTypes SELECT of SelectColumns,
+    // reading each column by its position in that list.
     //
     // reader:  A reader positioned on the row to read.
     //
@@ -368,16 +409,41 @@ public class MobTypeGateway
         mobType.FirstSeen = ParseTimestamp(reader.GetString(11), mobType.Id, "first_seen");
         mobType.LastSeen = ParseTimestamp(reader.GetString(12), mobType.Id, "last_seen");
         mobType.Sightings = (uint)reader.GetInt64(13);
-        mobType.HitsObserved = (uint)reader.GetInt64(14);
-        mobType.DamageTotal = (ulong)reader.GetInt64(15);
-        mobType.DamageMax = (uint)reader.GetInt64(16);
-        mobType.AttackIntervalSumMs = (ulong)reader.GetInt64(17);
-        mobType.AttackIntervalCount = (uint)reader.GetInt64(18);
-        mobType.SpellsCast = (uint)reader.GetInt64(19);
-        mobType.ManaPool = (uint)reader.GetInt64(20);
-        mobType.MaxHp = (uint)reader.GetInt64(21);
-        mobType.Kills = (uint)reader.GetInt64(22);
-        mobType.Deaths = (uint)reader.GetInt64(23);
+
+        mobType.HitSize.Count = (uint)reader.GetInt64(14);
+        mobType.HitSize.Sum = reader.GetDouble(15);
+        mobType.HitSize.SumSquares = reader.GetDouble(16);
+        mobType.HitSize.Min = reader.GetDouble(17);
+        mobType.HitSize.Max = reader.GetDouble(18);
+
+        mobType.DamageRate.Count = (uint)reader.GetInt64(19);
+        mobType.DamageRate.Sum = reader.GetDouble(20);
+        mobType.DamageRate.SumSquares = reader.GetDouble(21);
+        mobType.DamageRate.Min = reader.GetDouble(22);
+        mobType.DamageRate.Max = reader.GetDouble(23);
+
+        mobType.FightTimeMs.Count = (uint)reader.GetInt64(24);
+        mobType.FightTimeMs.Sum = reader.GetDouble(25);
+        mobType.FightTimeMs.SumSquares = reader.GetDouble(26);
+        mobType.FightTimeMs.Min = reader.GetDouble(27);
+        mobType.FightTimeMs.Max = reader.GetDouble(28);
+
+        mobType.MaxHp.Count = (uint)reader.GetInt64(29);
+        mobType.MaxHp.Sum = reader.GetDouble(30);
+        mobType.MaxHp.SumSquares = reader.GetDouble(31);
+        mobType.MaxHp.Min = reader.GetDouble(32);
+        mobType.MaxHp.Max = reader.GetDouble(33);
+
+        mobType.ManaPool.Count = (uint)reader.GetInt64(34);
+        mobType.ManaPool.Sum = reader.GetDouble(35);
+        mobType.ManaPool.SumSquares = reader.GetDouble(36);
+        mobType.ManaPool.Min = reader.GetDouble(37);
+        mobType.ManaPool.Max = reader.GetDouble(38);
+
+        mobType.SpellsCast = (uint)reader.GetInt64(39);
+        mobType.Wins = (uint)reader.GetInt64(40);
+        mobType.Losses = (uint)reader.GetInt64(41);
+
         return mobType;
     }
 

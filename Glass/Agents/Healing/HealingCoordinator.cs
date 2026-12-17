@@ -57,13 +57,12 @@ public class HealingCoordinator
     //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
     // HealingCoordinator
     //
-    // Private constructor.  Initializes an empty ward table and subscribes to position changes.
+    // Private constructor.  Initializes an empty ward table and subscribes to position changes and deaths.
     //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
     private HealingCoordinator()
     {
         GlassContext.SignalBus.Subscribe<SignalPositionChanged>(OnPositionChanged);
-        DebugLog.Write(LogChannel.Healing, "HealingCoordinator: singleton instance created with no wards, "
-            + "subscribed to position changes.", defaultLoglevel);
+        GlassContext.SignalBus.Subscribe<SignalEntityDied>(OnEntityDied);
     }
 
     //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -511,17 +510,17 @@ public class HealingCoordinator
     }
 
     //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-    // OnDeath
+    // OnEntityDied
     //
     // Receives the death of an entity and records it in the fight log.
     //
-    // entity:  The EntityId of the entity that died.
-    // time:    The time of the packet that carried the death.
+    // signal:  The EntityId of the entity that died, its killer, and the time of the death.
     //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-    public void OnDeath(EntityId entity, DateTime time)
+    private void OnEntityDied(SignalEntityDied signal)
     {
-        DebugLog.Write(LogChannel.Healing, "HealingCoordinator.OnDeath: " + entity + " died.", defaultLoglevel);
-        _fightLog.RecordDeath(entity, time);
+        DebugLog.Write(LogChannel.Healing, "HealingCoordinator.OnEntityDied: " + signal.EntityId + " died, killer "
+            + signal.Killer + ".", defaultLoglevel);
+        _fightLog.RecordDeath(signal.EntityId, signal.Time);
     }
 
     //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

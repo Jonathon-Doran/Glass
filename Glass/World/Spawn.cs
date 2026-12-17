@@ -38,6 +38,10 @@ public class Spawn : Entity
     public bool IsSpawnPoint = false;
     public Position? SpawnPosition = null;
 
+    // Fight state against our characters, held until this spawn dies.
+    public DateTime? FirstEngaged = null;       // time of this spawn's first swing at one of our characters, null until then
+    public ulong FightDamageHp = 0;             // HP this spawn has dealt to our characters since FirstEngaged
+
     //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
     // UpdatePosition
     //
