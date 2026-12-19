@@ -28,6 +28,7 @@ public class ACMitigation
     public long Total { get; set; }                     // AC, before the cap
     public long ShieldAC { get; set; }                  // AC
     public uint TableCap { get; set; }                  // AC
+    public long CapPercent { get; set; }                // percent added to TableCap by the current ranks of owned AAs
     public long Cap { get; set; }                       // AC
     public double SoftCapMultiplier { get; set; }
     public uint Mitigation { get; set; }                // AC

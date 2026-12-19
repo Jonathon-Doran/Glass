@@ -195,8 +195,8 @@ public class RoleBrowserRow
         lines.Add("Parts: item " + parts.ItemPart + " AC + Defense " + parts.DefensePart + " AC + agility "
             + parts.AgilityPart + " AC + class " + parts.ClassBonus + " AC + race " + parts.RaceBonus
             + " AC = total " + parts.Total + " AC");
-        lines.Add("Cap: table " + parts.TableCap + " AC + shield " + parts.ShieldAC + " AC = " + parts.Cap
-            + " AC, multiplier " + parts.SoftCapMultiplier.ToString("0.00"));
+        lines.Add("Cap: table " + parts.TableCap + " AC raised " + parts.CapPercent + "% by AAs + shield "
+            + parts.ShieldAC + " AC = " + parts.Cap + " AC, multiplier " + parts.SoftCapMultiplier.ToString("0.00"));
         lines.Add("Mitigation: " + parts.Mitigation + " AC");
 
         DebugLog.Write(LogChannel.UI, "RoleBrowserRow.BuildDetail: '" + character.Name + "' detail built, "

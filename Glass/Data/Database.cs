@@ -607,6 +607,10 @@ public class Database
         {
             ApplyMigration(conn, 84, Migration_084);
         }
+        if (version < 85)
+        {
+            ApplyMigration(conn, 85, Migration_085);
+        }
     }
 
     private int GetSchemaVersion()
@@ -2222,6 +2226,14 @@ public class Database
         ALTER TABLE AARecords ADD COLUMN rank             INTEGER NOT NULL DEFAULT 0;           -- rank this record describes
         ALTER TABLE AARecords ADD COLUMN previous_rank_id INTEGER NOT NULL DEFAULT 0;           -- AA id of the previous rank, as sent
     ";
+
+    private const string Migration_085 = @"
+        ALTER TABLE AARecords ADD COLUMN next_rank_id     INTEGER NOT NULL DEFAULT 4294967295;  -- AA id of the next rank, as sent
+        ALTER TABLE AARecords ADD COLUMN total_ranks      INTEGER NOT NULL DEFAULT 0;           -- number of ranks the ability has
+        ALTER TABLE AARecords ADD COLUMN points_spent     INTEGER NOT NULL DEFAULT 0;           -- AA points spent through this rank
+    ";
+
+
     //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
     private const string Schema = @"

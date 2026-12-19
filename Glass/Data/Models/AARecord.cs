@@ -24,16 +24,23 @@ public class AAEffect
 ///////////////////////////////////////////////////////////////////////////////////////////////
 // AARecord
 //
-// One alternate advancement ability.  Id is AAId.None until a real identifier is assigned.
-// Name and Description hold display text and are empty when no text is known.  Effects
-// holds the ability's effects in slot order and is empty for an ability with none.
+// One rank of an alternate advancement ability, as the server describes it.  Id is AAId.None
+// until a real identifier is assigned.  Name and Description hold display text and are empty
+// when no text is known.  Rank is the rank this record describes, out of TotalRanks.
+// PreviousRankId and NextRankId are the ids of the records for the adjacent ranks;
+// PreviousRankId is None for the first rank.  PointsSpent is the AA points spent through this
+// rank.  Effects holds the effects of this rank in slot order and is empty for a rank with
+// none.
 ///////////////////////////////////////////////////////////////////////////////////////////////
 public class AARecord
 {
     public AAId Id { get; set; } = AAId.None;
     public string Name { get; set; } = string.Empty;
     public uint Rank { get; set; }
-    public AAId PreviousRankId { get; set; } = AAId.None; 
+    public AAId PreviousRankId { get; set; } = AAId.None;
+    public AAId NextRankId { get; set; } = AAId.None;
+    public uint TotalRanks { get; set; }
+    public uint PointsSpent { get; set; }                           // AA points spent through this rank
     public string Description { get; set; } = string.Empty;
     public uint RequiredLevel { get; set; }
     public uint Cost { get; set; }

@@ -112,76 +112,27 @@ public class HandleSend_AA : OpcodeHandler
     ///////////////////////////////////////////////////////////////////////////////////////////////
     // HandleZoneToClient
     //
-    // Processes a zone-to-client Send_AA packet.  The top-level Once gate yields the single
-    // Send_AA bag, whose Effects_Gate slot holds the Times gate over the per-effect
-    // entries.
+    // Processes a zone-to-client Send_AA packet.  The payload is extracted into an AARecord and
+    // the record is given to the AA repository to store.  A payload that yields no record is
+    // logged and dropped.
     //
     // data:      The application payload.
     // metadata:  Packet metadata (timestamp, source/dest).
     ///////////////////////////////////////////////////////////////////////////////////////////////
     private void HandleZoneToClient(ReadOnlySpan<byte> data, PacketMetadata metadata)
     {
-        try
+        AARecord? record = BuildAARecord(data);
+        if (record == null)
         {
-            GateHandle rootGate = _extractor.Extract(_top_level_gate, data);
-            if (!rootGate.Exists)
-            {
-                DebugLog.Write(LogChannel.Opcodes, "HandleSend_AA:  No RootGate", LogLevel.Error);
-                return;
-            }
-
-            uint ID = _extractor.GetUIntAt(_AA_ID_Slot);
-
-            int Name_SID = _extractor.GetIntAt(_Name_Slot);
-            string Name = DbStringGateway.Instance.LookupString(DbStringType.AAName, (uint)Name_SID);
-            int Desc_SID = _extractor.GetIntAt(_Desc_Slot);
-            string Desc = DbStringGateway.Instance.LookupString(DbStringType.AADescription, (uint)Desc_SID);
-            uint Required_Level = _extractor.GetUIntAt(_Required_Level_Slot);
-            uint Cost = _extractor.GetUIntAt(_Cost_Slot);
-            uint Seq = _extractor.GetUIntAt(_Seq_Slot);
-            uint Rank = _extractor.GetUIntAt(_Rank_Slot);
-            int Spell_ID = _extractor.GetIntAt(_Spell_ID_Slot);
-            int Upper_Hotkey_SID = _extractor.GetIntAt(_Upper_Hotkey_Slot);
-            string Upper_Hotkey = "none";
-            if (Upper_Hotkey_SID >= 0)
-            {
-                Upper_Hotkey = DbStringGateway.Instance.LookupString(DbStringType.AAName, (uint)Upper_Hotkey_SID);
-            }
-
-            int Lower_Hotkey_SID = _extractor.GetIntAt(_Upper_Hotkey_Slot);
-            string Lower_Hotkey = "none";
-            if (Lower_Hotkey_SID >= 0)
-            {
-                Lower_Hotkey = DbStringGateway.Instance.LookupString(DbStringType.AAName, (uint)Lower_Hotkey_SID);
-            }
-            uint Unknown_5 = _extractor.GetUIntAt(_Unknown_5_Slot);
-            uint Unknown_6 = _extractor.GetUIntAt(_Unknown_6_Slot);
-
-            SlotId effectsSlot = _registry.IndexOfField(_collectionHandle, "Effects_Gate");
-            GateHandle effectsGate = _extractor.GetGateAt(effectsSlot);
-            if (effectsGate.Exists == false)
-            {
-                return;
-            }
-
-            uint bagCount = _extractor.BagCount(effectsGate);
-            for (uint bagIndex = 0; bagIndex < bagCount; bagIndex++)
-            {
-                _extractor.EnterGate(effectsGate, bagIndex);
-
-                AAEffect effect = new AAEffect();
-                effect.Spa = (SPAId)_extractor.GetUIntAt(_SPA_ID_Slot);
-                effect.Base = unchecked((int)_extractor.GetUIntAt(_Base_Slot));
-                effect.Unknown_1 = _extractor.GetUIntAt(_Unknown_1_Slot);
-                effect.Unknown_2 = _extractor.GetUIntAt(_Unknown_2_Slot);
-                effect.Unknown_3 = _extractor.GetUIntAt(_Unknown_3_Slot);
-                effect.Slot = _extractor.GetUIntAt(_Unknown_4_Slot);
-            }
+            DebugLog.Write(LogChannel.Opcodes, "HandleSend_AA.HandleZoneToClient: no record could be built " +
+                "from the payload; message dropped.", LogLevel.Error);
+            return;
         }
-        finally
-        {
-            _extractor.Release();
-        }
+
+        bool written = AARepository.Instance.Store(record);
+        DebugLog.Write(LogChannel.Opcodes, "HandleSend_AA.HandleZoneToClient: AA " + record.Id + " '" + record.Name +
+            "' rank " + record.Rank + " of " + record.TotalRanks + " given to the repository, written " + written + ".",
+            LogLevel.Trace);
     }
 
     ///////////////////////////////////////////////////////////////////////////////////////////////
@@ -226,8 +177,8 @@ public class HandleSend_AA : OpcodeHandler
             FieldNodes.AddUIntNode(_extractor, _Seq_Slot, "Seq", root, "D");
             FieldNodes.AddUIntNode(_extractor, _Rank_Slot, "Rank", root, "D");
             FieldNodes.AddUIntNode(_extractor, _Total_Ranks_Slot, "Total Ranks", root, "D");
-            FieldNodes.AddUIntNode(_extractor, _Previous_ID_Slot, "Previous ID", root, "D");
-            FieldNodes.AddUIntNode(_extractor, _Next_ID_Slot, "Next ID", root, "D");
+            FieldNodes.AddIntNode(_extractor, _Previous_ID_Slot, "Previous ID", root, "D");
+            FieldNodes.AddIntNode(_extractor, _Next_ID_Slot, "Next ID", root, "D");
             FieldNodes.AddUIntNode(_extractor, _Points_Spent_Slot, "Points Spent", root, "D");
             FieldNodes.AddUIntNode(_extractor, _Cost_Slot, "Cost", root, "D");
 
@@ -278,20 +229,17 @@ public class HandleSend_AA : OpcodeHandler
     ///////////////////////////////////////////////////////////////////////////////////////////////
     // BuildAARecord
     //
-    // Extracts one Send_AA payload into an AARecord.  The name and description text are looked
-    // up in the supplied string tables by the payload's name and description string ids.  A
-    // negative string id means the payload carries no string, and a string id with no entry
-    // in its table has no known text; both leave that text empty.  One AAEffect is built for
-    // each entry of the effects gate.
+    // Extracts one Send_AA payload into an AARecord.  The name and description text are read from
+    // the stored database strings by the payload's name and description string ids.  A negative
+    // string id means the payload carries no string and leaves that text empty.  A string id with
+    // no stored string gives the text "unknown".  One AAEffect is built for each entry of the
+    // effects gate.
     //
-    // data:          The application payload.
-    // names:         AA name text keyed by string id.
-    // descriptions:  AA description text keyed by string id.
+    // data:     The application payload.
     //
-    // Returns:       The record, or null when the payload has no root gate.
+    // Returns:  The record, or null when the payload has no root gate.
     ///////////////////////////////////////////////////////////////////////////////////////////////
-    public AARecord? BuildAARecord(ReadOnlySpan<byte> data, IReadOnlyDictionary<uint, string> names,
-        IReadOnlyDictionary<uint, string> descriptions)
+    private AARecord? BuildAARecord(ReadOnlySpan<byte> data)
     {
         try
         {
@@ -307,39 +255,38 @@ public class HandleSend_AA : OpcodeHandler
             record.RequiredLevel = _extractor.GetUIntAt(_Required_Level_Slot);
             record.Cost = _extractor.GetUIntAt(_Cost_Slot);
             record.Seq = _extractor.GetUIntAt(_Seq_Slot);
+            record.Rank = _extractor.GetUIntAt(_Rank_Slot);
+            record.TotalRanks = _extractor.GetUIntAt(_Total_Ranks_Slot);
+            record.PreviousRankId = (AAId)(uint)_extractor.GetIntAt(_Previous_ID_Slot);
+            record.NextRankId = (AAId)(uint)_extractor.GetIntAt(_Next_ID_Slot);
+            record.PointsSpent = _extractor.GetUIntAt(_Points_Spent_Slot);
+            record.SpellId = (SpellId)(uint)_extractor.GetIntAt(_Spell_ID_Slot);
 
             int nameSid = _extractor.GetIntAt(_Name_Slot);
-            string? name;
             if (nameSid < 0)
             {
                 DebugLog.Write(LogChannel.Opcodes, "HandleSend_AA.BuildAARecord: AA " + record.Id +
                     " carries no name string id.", LogLevel.Warn);
             }
-            else if (names.TryGetValue((uint)nameSid, out name) == true)
-            {
-                record.Name = name;
-            }
             else
             {
+                record.Name = DbStringGateway.Instance.LookupString(DbStringType.AAName, (uint)nameSid);
                 DebugLog.Write(LogChannel.Opcodes, "HandleSend_AA.BuildAARecord: AA " + record.Id +
-                    " has no name text for string id " + nameSid + ".", LogLevel.Warn);
+                    " name string id " + nameSid + " is '" + record.Name + "'.", LogLevel.Trace);
             }
 
             int descSid = _extractor.GetIntAt(_Desc_Slot);
-            string? description;
             if (descSid < 0)
             {
                 DebugLog.Write(LogChannel.Opcodes, "HandleSend_AA.BuildAARecord: AA " + record.Id +
                     " carries no description string id.", LogLevel.Warn);
             }
-            else if (descriptions.TryGetValue((uint)descSid, out description) == true)
-            {
-                record.Description = description;
-            }
             else
             {
+                record.Description = DbStringGateway.Instance.LookupString(DbStringType.AADescription, (uint)descSid);
                 DebugLog.Write(LogChannel.Opcodes, "HandleSend_AA.BuildAARecord: AA " + record.Id +
-                    " has no description text for string id " + descSid + ".", LogLevel.Warn);
+                    " description string id " + descSid + " read, " + record.Description.Length + " characters.",
+                    LogLevel.Trace);
             }
 
             SlotId effectsSlot = _registry.IndexOfField(_collectionHandle, "Effects_Gate");

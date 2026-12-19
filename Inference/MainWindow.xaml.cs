@@ -934,20 +934,6 @@ public partial class MainWindow : Window
         DebugLog.Write(LogChannel.Inference,
             "MenuItem_OpenPcap_Click: title set to pcap " + dialog.FileName, LogLevel.Trace);
 
-
-        try
-        {
-            AAImporter aaImporter = new AAImporter();
-            bool aasImported = aaImporter.ImportAARecords(_packetCatalog);
-            DebugLog.Write(LogChannel.InferenceDebug, "MenuItem_OpenPcap_Click: AA import stored records = " +
-                aasImported, LogLevel.Trace);
-        }
-        catch (Exception ex)
-        {
-            DebugLog.Write(LogChannel.InferenceDebug, "MenuItem_OpenPcap_Click: AA import failed, " +
-                ex.GetType().Name + ": " + ex.Message, LogLevel.Error);
-        }
-
         StatusCapture.Text = "Capture: Pcap complete (" + routed + " packets)";
         UpdateControlStates();
 

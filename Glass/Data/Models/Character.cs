@@ -81,6 +81,21 @@ public class Character : Entity
     public IReadOnlyList<ZonePlacement> ZonePlacements => _zonePlacements;
 
     ///////////////////////////////////////////////////////////////////////////////////////////////
+    // _ownedAAs
+    //
+    // The id of each AA record this character owns, as listed in its player profile, in profile
+    // order.  Empty until a profile has been seen.  Not stored in the database.
+    ///////////////////////////////////////////////////////////////////////////////////////////////
+    private List<AAId> _ownedAAs = new List<AAId>();
+
+    ///////////////////////////////////////////////////////////////////////////////////////////////
+    // OwnedAAs
+    //
+    // The id of each AA record this character owns, in profile order.
+    ///////////////////////////////////////////////////////////////////////////////////////////////
+    public IReadOnlyList<AAId> OwnedAAs => _ownedAAs;
+
+    ///////////////////////////////////////////////////////////////////////////////////////////////
     // _wornBonuses
     //
     // The bonus totals of every worn item, as of the last recalculation.
@@ -146,7 +161,7 @@ public class Character : Entity
     // Mitigation calculation.  Worn item AC counts as ItemACNumerator / ItemACDenominator of itself.
     private const uint ItemACNumerator = 4;
     private const uint ItemACDenominator = 3;
-    private const uint DefenseDivisor = 3;                          // defense skill per AC
+    private const uint DefaultDefenseDivisor = 3;                   // defense skill per AC for a class with no entry in ClassDefenseDivisor
     private const uint AgilityThreshold = 70;                       // agility above this adds AC
     private const uint AgilityDivisor = 20;                         // agility per AC
 
@@ -159,6 +174,14 @@ public class Character : Entity
     private static readonly Dictionary<EQRace, uint> RaceACBonus = new Dictionary<EQRace, uint>()
     {
         { EQRace.Iksar, 10 }
+    };
+
+    // Defense skill per AC for the classes that do not use DefaultDefenseDivisor.
+    private static readonly Dictionary<EQClass, uint> ClassDefenseDivisor = new Dictionary<EQClass, uint>()
+    {
+        { EQClass.Wizard, 2 },
+        { EQClass.Magician, 2 },
+        { EQClass.Enchanter, 2 }
     };
 
     ///////////////////////////////////////////////////////////////////////////////////////////
@@ -433,17 +456,8 @@ public class Character : Entity
     ///////////////////////////////////////////////////////////////////////////////////////////////
     // RecalculateMitigation
     //
-    // Computes this character's mitigation AC, as the client shows it, and stores it in
-    // Mitigation.  The inputs and intermediate values of the calculation are stored in
-    // ACMitigation.  The total is the worn item AC before recommended level scaling, multiplied
-    // by ItemACNumerator / ItemACDenominator, plus the Defense skill divided by DefenseDivisor,
-    // plus the agility divided by AgilityDivisor when the agility is above AgilityThreshold,
-    // plus the class and race AC bonuses.  The agility is the base value plus the worn agility
-    // and the worn heroic agility, with no cap applied.  The cap is the AC cap for the
-    // character's class and level plus the AC of a shield worn in the secondary position; any
-    // part of the total above the cap is multiplied by the soft cap multiplier.  Buff AC is not
-    // included.  When the level, the agility, the Defense skill, or the AC mitigation row is
-    // missing, Mitigation and ACMitigation are set to null.
+    // Computes this character's mitigation AC and stores it in Mitigation, with the parts of
+    // the calculation in ACMitigation.  Both are null when an input is missing.
     ///////////////////////////////////////////////////////////////////////////////////////////////
     public void RecalculateMitigation()
     {
@@ -465,8 +479,15 @@ public class Character : Entity
             return;
         }
 
-        long itemPart = (long)_wornBonuses.UnscaledAC * ItemACNumerator / ItemACDenominator;
-        long defensePart = Skills[(uint)EQSkill.Defense] / DefenseDivisor;
+        long itemPart = (long)_wornBonuses.AC * ItemACNumerator / ItemACDenominator;
+        if (ClassDefenseDivisor.TryGetValue(Class, out uint defenseDivisor) == false)
+        {
+            defenseDivisor = DefaultDefenseDivisor;
+        }
+        long defensePart = Skills[(uint)EQSkill.Defense] / defenseDivisor;
+        DebugLog.Write(LogChannel.Fields, "Character.RecalculateMitigation: '" + Name + "' Defense skill "
+            + Skills[(uint)EQSkill.Defense] + " with divisor " + defenseDivisor + " for " + Class + " gives "
+            + defensePart + " AC.", LogLevel.Trace);
 
         long agility = (long)Agility.Value + _wornBonuses.Agility + _wornBonuses.HeroicAgility;
         long agilityPart = 0;
@@ -496,7 +517,10 @@ public class Character : Entity
             shieldAC = secondaryRecord.PlusAC;
         }
 
-        long cap = row.ACCap + shieldAC;
+        long capPercent = SumCurrentAAEffects(SPAId.ArmorClassLimit);
+        long capRaise = row.ACCap * capPercent / 100;
+        long cap = row.ACCap + capRaise + shieldAC;
+
         long mitigation = total;
         if (total > cap)
         {
@@ -524,6 +548,7 @@ public class Character : Entity
             Total = total,
             ShieldAC = shieldAC,
             TableCap = row.ACCap,
+            CapPercent = capPercent,
             Cap = cap,
             SoftCapMultiplier = row.SoftCapMultiplier,
             Mitigation = (uint)mitigation
@@ -531,8 +556,70 @@ public class Character : Entity
 
         DebugLog.Write(LogChannel.Fields, "Character.RecalculateMitigation: '" + Name + "' mitigation " + Mitigation
             + " AC: item " + itemPart + " AC, defense " + defensePart + " AC, agility " + agilityPart + " AC, class "
-            + classBonus + " AC, race " + raceBonus + " AC, total " + total + " AC, cap " + cap + " AC (shield "
-            + shieldAC + " AC), multiplier " + row.SoftCapMultiplier + ".", LogLevel.Trace);
+             + classBonus + " AC, race " + raceBonus + " AC, total " + total + " AC, cap " + cap + " AC (table "
+            + row.ACCap + " AC raised " + capPercent + "% = " + capRaise + " AC, shield " + shieldAC
+            + " AC), multiplier " + row.SoftCapMultiplier + ".", LogLevel.Trace);
+    }
+
+    ///////////////////////////////////////////////////////////////////////////////////////////////
+    // SumCurrentAAEffects
+    //
+    // Adds up the Base of every effect with the given SPA across this character's owned AAs.
+    // For each owned AA the rank used is the current rank at the character's level, which is
+    // lower than the owned rank when the owned rank requires a higher level.  An owned AA with
+    // no current rank adds nothing.  A current rank that is an estimate is counted.  A
+    // character with no level gets 0.
+    //
+    // spa:  The effect to sum.
+    //
+    // Returns the sum of the Base values.
+    ///////////////////////////////////////////////////////////////////////////////////////////////
+    private long SumCurrentAAEffects(SPAId spa)
+    {
+        if (Level.HasValue == false)
+        {
+            DebugLog.Write(LogChannel.Fields, "Character.SumCurrentAAEffects: '" + Name + "' has no level; SPA "
+                + (uint)spa + " (" + spa + ") sums to 0.", LogLevel.Trace);
+            return 0;
+        }
+
+        long sum = 0;
+        uint contributing = 0;
+        uint estimated = 0;
+        uint withoutRank = 0;
+
+        foreach (AAId ownedId in _ownedAAs)
+        {
+            if (AARepository.Instance.FindCurrentRank(ownedId, Level.Value, out AARecord? record, out bool exact) == false)
+            {
+                withoutRank++;
+                continue;
+            }
+
+            foreach (AAEffect effect in record.Effects)
+            {
+                if (effect.Spa != spa)
+                {
+                    continue;
+                }
+
+                sum += effect.Base;
+                contributing++;
+                if (exact == false)
+                {
+                    estimated++;
+                }
+
+                DebugLog.Write(LogChannel.Fields, "Character.SumCurrentAAEffects: '" + Name + "' AA " + record.Id + " '"
+                    + record.Name + "' rank " + record.Rank + " adds " + effect.Base + " for SPA " + (uint)spa + " ("
+                    + spa + "), exact " + exact + ".", LogLevel.Trace);
+            }
+        }
+
+        DebugLog.Write(LogChannel.Fields, "Character.SumCurrentAAEffects: '" + Name + "' SPA " + (uint)spa + " (" + spa
+            + ") sums to " + sum + " from " + contributing + " effects, " + estimated + " from estimated ranks, across "
+            + _ownedAAs.Count + " owned AAs, " + withoutRank + " with no current rank.", LogLevel.Trace);
+        return sum;
     }
 
     ///////////////////////////////////////////////////////////////////////////////////////////////
@@ -723,6 +810,24 @@ public class Character : Entity
         _zonePlacements.Clear();
         DebugLog.Write(LogChannel.Fields, "Character.ClearZonePlacements: removed " + removedCount +
             " placements from '" + Name + "'", LogLevel.Trace);
+    }
+
+    ///////////////////////////////////////////////////////////////////////////////////////////////
+    // SetOwnedAAs
+    //
+    // Replaces the ids of the AA records this character owns with the given list.
+    //
+    // ownedAAs:  The id of each AA record the character owns, in profile order.
+    ///////////////////////////////////////////////////////////////////////////////////////////////
+    public void SetOwnedAAs(List<AAId> ownedAAs)
+    {
+        int previousCount = _ownedAAs.Count;
+        _ownedAAs = ownedAAs;
+
+        DebugLog.Write(LogChannel.Fields, "Character.SetOwnedAAs: '" + Name + "' now owns " + _ownedAAs.Count
+            + " AA records, previously " + previousCount + ".", LogLevel.Trace);
+
+        RecalculateMitigation();
     }
 
     ///////////////////////////////////////////////////////////////////////////////////////////////

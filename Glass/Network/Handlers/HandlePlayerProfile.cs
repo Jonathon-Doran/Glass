@@ -412,11 +412,10 @@ public class HandlePlayerProfile : OpcodeHandler
     ///////////////////////////////////////////////////////////////////////////////////////////////
     // CaptureCharacterAAs
     //
-    // Reads the AAs for the current character.  Valid AAs have a non-zero ID, stops when we hit
-    // a zero ID.  Re-enters rootGate at bagIndex before returning, so the active bag on exit
-    // matches the active bag on entry.
+    // Reads the owned AA ids from the profile and gives them to the character.  An entry with
+    // an id of 0 is empty and is skipped.  The active bag on exit is rootGate at bagIndex.
     //
-    // character:  The character receiving the active spells.
+    // character:  The character receiving the owned AA ids.
     // rootGate:   The gate whose instance holds the profile.
     // bagIndex:   The instance index of the profile within rootGate.
     ///////////////////////////////////////////////////////////////////////////////////////////////
@@ -424,29 +423,44 @@ public class HandlePlayerProfile : OpcodeHandler
     {
         SlotId AAsGateSlot = _registry.IndexOfField(_extractor.CollectionOf(), "CharacterAAs");
 
-        // Some sanity checking on the gate
         if (_extractor.IsPresent(AAsGateSlot) == false)
         {
+            DebugLog.Write(LogChannel.Fields, "HandlePlayerProfile.CaptureCharacterAAs: '" + character.Name
+                + "' profile has no AA gate slot; owned AAs not changed.", LogLevel.Warn);
             return;
         }
 
         GateHandle gate = _extractor.GetGateAt(AAsGateSlot);
         if (gate.Exists == false)
         {
+            DebugLog.Write(LogChannel.Fields, "HandlePlayerProfile.CaptureCharacterAAs: '" + character.Name
+                + "' profile has an AA gate slot but no gate; owned AAs not changed.", LogLevel.Warn);
             return;
         }
 
         uint aaCount = _extractor.BagCount(gate);
+        List<AAId> ownedAAs = new List<AAId>();
+        uint emptyEntries = 0;
 
         for (uint index = 0; index < aaCount; index++)
         {
             _extractor.EnterGate(gate, index);
 
             uint aaID = _extractor.GetUIntAt(_aa_ID_Slot);
+            if (aaID == 0)
+            {
+                emptyEntries++;
+                continue;
+            }
+
+            ownedAAs.Add((AAId)aaID);
         }
 
         _extractor.EnterGate(rootGate, bagIndex);
-        return;
+
+        DebugLog.Write(LogChannel.Fields, "HandlePlayerProfile.CaptureCharacterAAs: '" + character.Name + "' profile holds "
+            + ownedAAs.Count + " owned AA ids in " + aaCount + " entries, " + emptyEntries + " empty.", LogLevel.Trace);
+        character.SetOwnedAAs(ownedAAs);
     }
 
     ///////////////////////////////////////////////////////////////////////////////////////////////
@@ -733,14 +747,14 @@ public class HandlePlayerProfile : OpcodeHandler
 
             AAId aaID = (AAId) _extractor.GetUIntAt(_aa_ID_Slot);
 
-            // first 0 ID marks the end of the list
+            // an ID of 0 is an empty entry
             if (aaID == 0)
             {
-                break;
+                continue;
             }
             aaSeen++;
 
-            AARecord? aaRecord = AAGateway.Instance.LookupRecord(aaID);
+            AARecord? aaRecord = AARepository.Instance.LookupRecord(aaID);
             if (aaRecord != null)
             {
                 FieldDisplayNode entryRoot = new FieldDisplayNode(aaRecord.Name);
