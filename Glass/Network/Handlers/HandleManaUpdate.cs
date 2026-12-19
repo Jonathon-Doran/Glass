@@ -4,6 +4,7 @@ using Glass.Data.Models;
 using Glass.Data.Repositories;
 using Glass.Network.Protocol;
 using Glass.Network.Protocol.Fields;
+using Glass.World;
 using System;
 using System.Buffers.Binary;
 
@@ -69,37 +70,47 @@ public class HandleManaUpdate : OpcodeHandler
     ///////////////////////////////////////////////////////////////////////////////////////////////
     // HandleZoneToClient
     //
-    // Processes zone-to-client traffic
+    // Stores the maximum mana from a mana update into the character the update concerns, found
+    // by its spawn id in the session's zone.  An update with no session, or one whose spawn id
+    // matches no character in that zone, stores nothing.
     //
-    // data:      The application payload
-    // metadata:  Packet metadata (timestamp, source/dest)
+    // data:      The payload of the update.
+    // metadata:  The packet's metadata, carrying its session.
     ///////////////////////////////////////////////////////////////////////////////////////////////
     private void HandleZoneToClient(ReadOnlySpan<byte> data, PacketMetadata metadata)
     {
-        Character? character = null;
-        CharacterId playerId;
-
         try
         {
             GateHandle rootGate = _extractor.Extract(_top_level_gate, data);
+            SpawnId spawnId = (SpawnId)_extractor.GetUIntAt(_playerIdSlot);
+            uint wireMaxMana = _extractor.GetUIntAt(_maxManaSlot);
 
-            playerId = (CharacterId) _extractor.GetUIntAt(_playerIdSlot);
-            character = CharacterRepository.Instance.GetByCharacterId(playerId);
-
-            if (character == null)
+            if (metadata.Session == null)
             {
-                DebugLog.Write(LogChannel.Opcodes, _opcodeName + ": no Character with ID '" + playerId + "' in repository; fields not stored.");
+                DebugLog.Write(LogChannel.Opcodes, _opcodeName + ".HandleZoneToClient: no session for spawnId=0x"
+                    + spawnId.Value.ToString("X4") + "; fields not stored", LogLevel.Warn);
                 return;
             }
 
-            character.MaxMana = _extractor.GetUIntAt(_maxManaSlot);
-            character.CurrentMana = _extractor.GetUIntAt(_currentManaSlot);
+            Entity? entity = ZoneRepository.Instance.LookupEntity(metadata.Session.ZoneId, spawnId);
+            Character? character = entity as Character;
+            if (character == null)
+            {
+                DebugLog.Write(LogChannel.Opcodes, _opcodeName + ".HandleZoneToClient: message " + metadata.MessageId
+                    + " names spawnId=0x" + spawnId.Value.ToString("X4") + " in zoneId=" + metadata.Session.ZoneId
+                    + ", which matches no character; fields not stored", LogLevel.Warn);
+                return;
+            }
+
+            character.MaxMana = wireMaxMana;
+            DebugLog.Write(LogChannel.Opcodes, _opcodeName + ".HandleZoneToClient: '" + character.Name
+                + "' max mana stored: " + wireMaxMana + " mana", LogLevel.Trace);
         }
         finally
         {
             _extractor.Release();
         }
-   }
+    }
 
     ///////////////////////////////////////////////////////////////////////////////////////////////
     // Describe

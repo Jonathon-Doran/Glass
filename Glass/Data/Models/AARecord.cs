@@ -1,4 +1,6 @@
-﻿using Glass.Data.Reference;
+﻿using Glass.Core.Logging;
+using Glass.Data.Reference;
+using System.Text;
 
 namespace Glass.Data.Models;
 
@@ -30,9 +32,159 @@ public class AARecord
 {
     public AAId Id { get; set; } = AAId.None;
     public string Name { get; set; } = string.Empty;
+    public uint Rank { get; set; }
+    public AAId PreviousRankId { get; set; } = AAId.None; 
     public string Description { get; set; } = string.Empty;
     public uint RequiredLevel { get; set; }
     public uint Cost { get; set; }
     public uint Seq { get; set; }
+    public SpellId SpellId { get; set; } = SpellId.None;            // optional spell cast by the AA
     public List<AAEffect> Effects { get; set; } = new List<AAEffect>();
+    
+    // These tables are a stupid idea
+
+    // Divisors for showing an effect's Base in description text, by SPA, taken from comparing
+    // the stored values with the client's text.  An SPA not listed is shown unscaled.
+    private static readonly Dictionary<SPAId, uint> BaseDivisors = new Dictionary<SPAId, uint>()
+    {
+        { SPAId.HitpointsMaxPercent, 100 },     // 1950 shows as 19.5%
+        { SPAId.FinishingBlow, 10 }             // 550 shows as 55%
+    };
+
+    // Divisors for showing an effect's Unknown_2 value in description text, by SPA, taken from
+    // comparing the stored values with the client's text.  An SPA not listed is shown unscaled.
+    private static readonly Dictionary<SPAId, uint> Unknown2Divisors = new Dictionary<SPAId, uint>()
+    {
+        { SPAId.FinishingBlowMaximum, 10 }      // 100 shows as 10%
+    };
+
+    ///////////////////////////////////////////////////////////////////////////////////////////////
+    // FormatDescription
+    //
+    // Builds this ability's description for display.  Each <br> becomes a line break, and color
+    // tags are removed, keeping the text between them.  A #N token is replaced by the Base of
+    // effect number N, and a $N token by the second value (Unknown_2) of effect number N, read
+    // as signed.  When the effect's SPA has a divisor for that value, the value is divided by
+    // it and shown with up to two decimal places.  A token starting with * refers to spell
+    // data and is copied unchanged: the *, then any run of *, @, #, $, and digits, then a %
+    // with the uppercase letter after it when present.  A #N or $N token naming an effect
+    // number this ability does not have is copied unchanged.
+    //
+    // Returns the formatted description.
+    ///////////////////////////////////////////////////////////////////////////////////////////////
+    public string FormatDescription()
+    {
+        string text = Description.Replace("<br>", "\n").Replace("</c>", string.Empty);
+        StringBuilder result = new StringBuilder(text.Length);
+        uint replaced = 0;
+        uint unresolved = 0;
+        int index = 0;
+
+        while (index < text.Length)
+        {
+            char current = text[index];
+
+            if (current == '<' && index + 2 < text.Length && text[index + 1] == 'c' && text[index + 2] == ' ')
+            {
+                int close = text.IndexOf('>', index);
+                if (close < 0)
+                {
+                    DebugLog.Write(LogChannel.Fields, "AARecord.FormatDescription: AA " + Id + " '" + Name
+                        + "' has a color tag with no closing '>'; rest of the text copied unchanged.", LogLevel.Warn);
+                    result.Append(text, index, text.Length - index);
+                    break;
+                }
+
+                index = close + 1;
+                continue;
+            }
+
+            if (current == '*')
+            {
+                int tokenStart = index;
+                index++;
+                while (index < text.Length && (text[index] == '*' || text[index] == '@' || text[index] == '#'
+                    || text[index] == '$' || char.IsDigit(text[index])))
+                {
+                    index++;
+                }
+
+                if (index + 1 < text.Length && text[index] == '%' && char.IsUpper(text[index + 1]))
+                {
+                    index += 2;
+                }
+
+                result.Append(text, tokenStart, index - tokenStart);
+                continue;
+            }
+
+            if ((current == '#' || current == '$') && index + 1 < text.Length && char.IsDigit(text[index + 1]))
+            {
+                int tokenStart = index;
+                uint effectNumber = 0;
+                index++;
+                while (index < text.Length && char.IsDigit(text[index]))
+                {
+                    effectNumber = effectNumber * 10 + (uint)(text[index] - '0');
+                    index++;
+                }
+
+                AAEffect? effect = null;
+                foreach (AAEffect candidate in Effects)
+                {
+                    if (candidate.Slot == effectNumber)
+                    {
+                        effect = candidate;
+                        break;
+                    }
+                }
+
+                if (effect == null)
+                {
+                    unresolved++;
+                    result.Append(text, tokenStart, index - tokenStart);
+                    continue;
+                }
+
+                int value;
+                Dictionary<SPAId, uint> divisors;
+                if (current == '#')
+                {
+                    value = effect.Base;
+                    divisors = BaseDivisors;
+                }
+                else
+                {
+                    value = unchecked((int)effect.Unknown_2);
+                    divisors = Unknown2Divisors;
+                }
+
+                if (divisors.TryGetValue(effect.Spa, out uint divisor))
+                {
+                    decimal scaled = (decimal)value / divisor;
+                    result.Append(scaled.ToString("0.##"));
+                }
+                else
+                {
+                    result.Append(value);
+                }
+
+                replaced++;
+                continue;
+            }
+
+            result.Append(current);
+            index++;
+        }
+
+        if (unresolved > 0)
+        {
+            DebugLog.Write(LogChannel.Fields, "AARecord.FormatDescription: AA " + Id + " '" + Name + "' has "
+                + unresolved + " tokens naming an effect number it does not have; copied unchanged.", LogLevel.Warn);
+        }
+
+        DebugLog.Write(LogChannel.Fields, "AARecord.FormatDescription: AA " + Id + " '" + Name + "' formatted, "
+            + replaced + " tokens replaced.", LogLevel.Trace);
+        return result.ToString();
+    }
 }

@@ -6,7 +6,7 @@ namespace Glass.Data.Models;
 ///////////////////////////////////////////////////////////////////////////////////////////////
 // StatBonuses
 //
-// The bonuses one character receives on top of its base values.  Each item's bonuses are
+// The bonuses one character receives on top of its base values from worn items.  Each item's bonuses are
 // adjusted for that character as they are added, so every total is the effective amount.
 // Every total starts at zero; no caps or stacking rules are applied.
 ///////////////////////////////////////////////////////////////////////////////////////////////
@@ -32,6 +32,7 @@ public class StatBonuses
     public int Mana { get; set; }
     public int Endurance { get; set; }
     public int AC { get; set; }
+    public int UnscaledAC { get; set; }             // AC before recommended-level scaling
     public int HpRegen { get; set; }
     public int ManaRegen { get; set; }
 

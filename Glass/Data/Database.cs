@@ -603,6 +603,10 @@ public class Database
         {
             ApplyMigration(conn, 83, Migration_083);
         }
+        if (version < 84)
+        {
+            ApplyMigration(conn, 84, Migration_084);
+        }
     }
 
     private int GetSchemaVersion()
@@ -2211,6 +2215,12 @@ public class Database
             soft_cap_multiplier REAL    NOT NULL,                   -- applied to AC above the soft cap
             PRIMARY KEY (class, level)
         );
+    ";
+
+    private const string Migration_084 = @"
+        ALTER TABLE AARecords ADD COLUMN spell_id         INTEGER NOT NULL DEFAULT -1;          -- spell cast by the AA, -1 for none
+        ALTER TABLE AARecords ADD COLUMN rank             INTEGER NOT NULL DEFAULT 0;           -- rank this record describes
+        ALTER TABLE AARecords ADD COLUMN previous_rank_id INTEGER NOT NULL DEFAULT 0;           -- AA id of the previous rank, as sent
     ";
     //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 

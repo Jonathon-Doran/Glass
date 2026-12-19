@@ -1038,6 +1038,23 @@ public partial class MainWindow : Window
     }
 
     ///////////////////////////////////////////////////////////////////////////////////////////
+    // MenuItem_RoleBrowser_Click
+    //
+    // Opens a modeless Role Browser owned by this window.
+    //
+    // sender:  The menu item.
+    // e:       The routed event args.
+    ///////////////////////////////////////////////////////////////////////////////////////////
+    private void MenuItem_RoleBrowser_Click(object sender, RoutedEventArgs e)
+    {
+        RoleBrowser browser = new RoleBrowser();
+        browser.Owner = this;
+        browser.Show();
+        DebugLog.Write(LogChannel.General, "MainWindow.MenuItem_RoleBrowser_Click: Role Browser opened",
+            LogLevel.Trace);
+    }
+
+    ///////////////////////////////////////////////////////////////////////////////////////////
     // LaunchNamedProfile
     //
     // Launches the named profile.  When no profile is active, loads the profile to read its

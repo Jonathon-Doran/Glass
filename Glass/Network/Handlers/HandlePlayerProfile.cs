@@ -65,6 +65,10 @@ public class HandlePlayerProfile : OpcodeHandler
     private readonly SlotId _buff_spellID_Slot;
     private readonly SlotId _buff_unknown_3_Slot;
 
+    // AA slots
+    private readonly SlotId _aa_ID_Slot;
+    private readonly SlotId _aa_Unknown_1_Slot;
+    private readonly SlotId _aa_Unknown_2_Slot;
 
     ///////////////////////////////////////////////////////////////////////////////////////////////
     // HandlePlayerProfile (constructor)
@@ -86,9 +90,17 @@ public class HandlePlayerProfile : OpcodeHandler
 		_collectionHandle = _registry.GetCollectionHandle(_patchLevel, "OP_PlayerProfile");
         _top_level_gate = _registry.GetOpcodeGateDefinition(_opcodeHandled);
         CollectionHandle characterBuffs = _registry.GetCollectionHandle(_patchLevel, "Character_Buffs");
+        CollectionHandle characterAAs = _registry.GetCollectionHandle(_patchLevel, "CharacterAA");
 
         if (!characterBuffs.Exists)
         {
+            DebugLog.Write(LogChannel.Opcodes, "HandlePlayerProfile:  missing buffs collection", LogLevel.Error);
+            return;
+        }
+
+        if (!characterAAs.Exists)
+        {
+            DebugLog.Write(LogChannel.Opcodes, "HandlePlayerProfile:  missing AA collection", LogLevel.Error);
             return;
         }
 
@@ -135,6 +147,11 @@ public class HandlePlayerProfile : OpcodeHandler
         _buff_casterLevel_Slot = _registry.IndexOfField(characterBuffs, "Caster_Level");
         _buff_spellID_Slot = _registry.IndexOfField(characterBuffs, "Spell_ID");
         _buff_unknown_3_Slot = _registry.IndexOfField(characterBuffs, "Unknown_3");
+
+        // AAs
+        _aa_ID_Slot = _registry.IndexOfField(characterAAs, "AA_ID");
+        _aa_Unknown_1_Slot = _registry.IndexOfField(characterAAs, "Unknown_1");
+        _aa_Unknown_2_Slot = _registry.IndexOfField(characterAAs, "Unknown_2");
     }
 
     ///////////////////////////////////////////////////////////////////////////////////////////////
@@ -317,6 +334,7 @@ public class HandlePlayerProfile : OpcodeHandler
                     spellBonuses.Charisma + ", HP " + spellBonuses.HP + ", AC " + spellBonuses.AC +
                     ", magic " + spellBonuses.SaveMagic, LogLevel.Info);
 
+                CaptureCharacterAAs(character, rootGate, bagIndex);
                 // PlayerProfile is the first time we see the character name on the network.
                 if (metadata.Character == null)
                 {
@@ -392,6 +410,46 @@ public class HandlePlayerProfile : OpcodeHandler
     }
 
     ///////////////////////////////////////////////////////////////////////////////////////////////
+    // CaptureCharacterAAs
+    //
+    // Reads the AAs for the current character.  Valid AAs have a non-zero ID, stops when we hit
+    // a zero ID.  Re-enters rootGate at bagIndex before returning, so the active bag on exit
+    // matches the active bag on entry.
+    //
+    // character:  The character receiving the active spells.
+    // rootGate:   The gate whose instance holds the profile.
+    // bagIndex:   The instance index of the profile within rootGate.
+    ///////////////////////////////////////////////////////////////////////////////////////////////
+    public void CaptureCharacterAAs(Character character, GateHandle rootGate, uint bagIndex)
+    {
+        SlotId AAsGateSlot = _registry.IndexOfField(_extractor.CollectionOf(), "CharacterAAs");
+
+        // Some sanity checking on the gate
+        if (_extractor.IsPresent(AAsGateSlot) == false)
+        {
+            return;
+        }
+
+        GateHandle gate = _extractor.GetGateAt(AAsGateSlot);
+        if (gate.Exists == false)
+        {
+            return;
+        }
+
+        uint aaCount = _extractor.BagCount(gate);
+
+        for (uint index = 0; index < aaCount; index++)
+        {
+            _extractor.EnterGate(gate, index);
+
+            uint aaID = _extractor.GetUIntAt(_aa_ID_Slot);
+        }
+
+        _extractor.EnterGate(rootGate, bagIndex);
+        return;
+    }
+
+    ///////////////////////////////////////////////////////////////////////////////////////////////
     // Describe
     //
     // Extracts OP_Death against the active patch and builds a display tree: a root node for
@@ -463,7 +521,8 @@ public class HandlePlayerProfile : OpcodeHandler
             FieldNodes.AddUIntNode(_extractor, _race_Slot, "Race", root, "D");
             AddSkillsNode(root);
             AddSpellNode(root);
-            AddBuffsNode(root);
+            AddBuffsNode(root, rootGate, 0);
+            AddAasNode(root, rootGate, 0);
         }
         finally
         {
@@ -565,9 +624,11 @@ public class HandlePlayerProfile : OpcodeHandler
     // Builds the buffs display subtree under the given root: a "Buffs" node containing a
     // "Buff" node with one leaf child per buff active on the character.
     //
-    // parent:  The parent display node
+    // parent:    The parent display node
+    // rootGate:  The gate whose instance holds the profile.
+    // rootBag:   The bag instance index of the profile within rootGate.
     ///////////////////////////////////////////////////////////////////////////////////////////////
-    private void AddBuffsNode(FieldDisplayNode parent)
+    private void AddBuffsNode(FieldDisplayNode parent, GateHandle rootGate, uint rootBag)
     {
         uint buffs_seen = 0;
 
@@ -593,9 +654,9 @@ public class HandlePlayerProfile : OpcodeHandler
 
         FieldDisplayNode buffsRoot = new FieldDisplayNode("Active Buffs");
 
-        for (uint bagIndex = 0; bagIndex < bagCount; bagIndex++)
+        for (uint index = 0; index < bagCount; index++)
         {
-            _extractor.EnterGate(buffsGate, bagIndex);
+            _extractor.EnterGate(buffsGate, index);
 
             uint CasterID = _extractor.GetUIntAt(_buff_casterID_Slot);
 
@@ -612,7 +673,7 @@ public class HandlePlayerProfile : OpcodeHandler
             String spellName = SpellCatalog.Instance.LookupSpell(spellID);
             string spellEntry = spellName + " (" + spellID.ToString() + ", 0x" + spellID.Value.ToString("X4") + ")";
 
-            buffNode.Text = bagIndex.ToString() + ": " + spellEntry;
+            buffNode.Text = index.ToString() + ": " + spellEntry;
 
             FieldNodes.AddLabeledNode(_extractor, _buff_spellID_Slot, spellEntry, buffNode);
             FieldNodes.AddUIntNode(_extractor, _buff_casterID_Slot, "Caster ID", buffNode, "X");
@@ -628,6 +689,142 @@ public class HandlePlayerProfile : OpcodeHandler
         {
             parent.AddChild(buffsRoot);
         }
+
+        // restore extractor state before returning
+        _extractor.EnterGate(rootGate, rootBag);
+    }
+
+    ///////////////////////////////////////////////////////////////////////////////////////////////
+    // AddAasNode
+    //
+    // Builds the AA display subtree under the given root.
+    //
+    // parent:  The parent display node
+    // rootGate:  The gate whose instance holds the profile.
+    // rootBag:   The bag instance index of the profile within rootGate.
+    ///////////////////////////////////////////////////////////////////////////////////////////////
+    public void AddAasNode(FieldDisplayNode parent, GateHandle rootGate, uint rootBag)
+    {
+        uint aaSeen = 0;
+
+        SlotId AAsGateSlot = _registry.IndexOfField(_extractor.CollectionOf(), "CharacterAAs");
+
+        // Some sanity checking on the gate
+        if (_extractor.IsPresent(AAsGateSlot) == false)
+        {
+            DebugLog.Write(LogChannel.Fields, "PlayerProfile: No AA gate slot found", LogLevel.Error);
+            return;
+        }
+
+        GateHandle gate = _extractor.GetGateAt(AAsGateSlot);
+        if (gate.Exists == false)
+        {
+            DebugLog.Write(LogChannel.Fields, "PlayerProfile: AA slot found but no gate", LogLevel.Error);
+            return;
+        }
+
+        FieldDisplayNode aaRoot = new FieldDisplayNode("AAs");
+
+        uint aaCount = _extractor.BagCount(gate);
+
+        for (uint index = 0; index < aaCount; index++)
+        {
+            _extractor.EnterGate(gate, index);
+
+            AAId aaID = (AAId) _extractor.GetUIntAt(_aa_ID_Slot);
+
+            // first 0 ID marks the end of the list
+            if (aaID == 0)
+            {
+                break;
+            }
+            aaSeen++;
+
+            AARecord? aaRecord = AAGateway.Instance.LookupRecord(aaID);
+            if (aaRecord != null)
+            {
+                FieldDisplayNode entryRoot = new FieldDisplayNode(aaRecord.Name);
+                aaRoot.AddChild(entryRoot);
+
+                FieldNodes.AddLabeledNode(_extractor, _aa_ID_Slot, aaRecord.Name + " (0x" + aaID.Value.ToString("X4") +
+                    ")", entryRoot);
+
+                AddDescription(aaRecord.FormatDescription(), entryRoot);
+                AddEffects(aaRecord, entryRoot);
+            }
+            else
+            {
+                FieldNodes.AddLabeledNode(_extractor, _aa_ID_Slot, "Unknown AA (0x" + aaID.Value.ToString("X4") + ")",
+                    aaRoot);
+            }
+        }
+
+        if (aaSeen > 0)
+        {
+            parent.AddChild(aaRoot);
+        }
+        // restore extractor state before returning
+        _extractor.EnterGate(rootGate, rootBag);
+        return;
+    }
+
+    ///////////////////////////////////////////////////////////////////////////////////////////////
+    // AddDescription
+    //
+    // Adds an AA description under the given parent, one node per non-blank line.  The first
+    // line is labeled "Description:", and each later line is added beside it, indented.  A
+    // description with no non-blank lines is shown as "Description: None".
+    //
+    // description:  The formatted description, with lines separated by line breaks.
+    // parent:       The display node the description nodes are added under.
+    ///////////////////////////////////////////////////////////////////////////////////////////////
+    private void AddDescription(string description, FieldDisplayNode parent)
+    {
+        const string DescriptionIndent = "    ";       // leading spaces on description lines after the first
+
+        string[] descriptionLines = description.Split('\n',
+            StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+
+        if (descriptionLines.Length == 0)
+        {
+            FieldNodes.AddLabeledNode(_extractor, _aa_ID_Slot, "Description: None", parent);
+            return;
+        }
+
+        FieldNodes.AddLabeledNode(_extractor, _aa_ID_Slot, "Description: " + descriptionLines[0], parent);
+        for (int lineIndex = 1; lineIndex < descriptionLines.Length; lineIndex++)
+        {
+            FieldNodes.AddLabeledNode(_extractor, _aa_ID_Slot, DescriptionIndent + descriptionLines[lineIndex], parent);
+        }
+    }
+
+    ///////////////////////////////////////////////////////////////////////////////////////////////
+    // AddEffects
+    //
+    // Adds one node per effect of an AA under the given parent.  Each node shows the effect
+    // number, the SPA number and name, the Base, and the three unknown values, read as signed.
+    //
+    // record:  The AA whose effects are shown.
+    // parent:  The display node the effect nodes are added under.
+    ///////////////////////////////////////////////////////////////////////////////////////////////
+    private void AddEffects(AARecord record, FieldDisplayNode parent)
+    {
+        // Skip blank effects
+        if (record.Effects.Count == 0)
+        {
+            return;
+        }
+
+        foreach (AAEffect effect in record.Effects)
+        {
+            FieldNodes.AddLabeledNode(_extractor, _aa_ID_Slot, "Effect " + effect.Slot + ": SPA " + (int)effect.Spa
+                + " (" + effect.Spa + "), Base " + effect.Base + ", Unknown_1 " + unchecked((int)effect.Unknown_1)
+                + ", Unknown_2 " + unchecked((int)effect.Unknown_2) + ", Unknown_3 " + unchecked((int)effect.Unknown_3),
+                parent);
+        }
+
+        DebugLog.Write(LogChannel.Fields, "HandlePlayerProfile.AddEffects: AA " + record.Id + " '" + record.Name
+            + "' showed " + record.Effects.Count + " effects.", LogLevel.Trace);
     }
 }
 

@@ -27,10 +27,16 @@ public class HandleSend_AA : OpcodeHandler
     private readonly SlotId _Required_Level_Slot;
     private readonly SlotId _Cost_Slot;
     private readonly SlotId _Seq_Slot;
-    private readonly SlotId _Current_Rank_Slot;
+    private readonly SlotId _Rank_Slot;
     private readonly SlotId _Spell_ID_Slot;
+    private readonly SlotId _Total_Ranks_Slot;
+    private readonly SlotId _Previous_ID_Slot;
+    private readonly SlotId _Next_ID_Slot;
+    private readonly SlotId _Points_Spent_Slot;
     private readonly SlotId _Unknown_5_Slot;  // possible spell type
     private readonly SlotId _Unknown_6_Slot;  // possible spell refresh
+
+    // Effect Slots
     private readonly SlotId _SPA_ID_Slot;
     private readonly SlotId _Base_Slot;
     private readonly SlotId _Unknown_1_Slot;
@@ -67,8 +73,12 @@ public class HandleSend_AA : OpcodeHandler
         _Required_Level_Slot = _registry.IndexOfField(_collectionHandle, "Required_Level");
         _Cost_Slot = _registry.IndexOfField(_collectionHandle, "Cost");
         _Seq_Slot = _registry.IndexOfField(_collectionHandle, "Seq");
-        _Current_Rank_Slot = _registry.IndexOfField(_collectionHandle, "Current_Rank");
+        _Rank_Slot = _registry.IndexOfField(_collectionHandle, "Rank");
         _Spell_ID_Slot = _registry.IndexOfField(_collectionHandle, "Spell_ID");
+        _Total_Ranks_Slot = _registry.IndexOfField(_collectionHandle, "Total_Ranks");
+        _Previous_ID_Slot = _registry.IndexOfField(_collectionHandle, "Previous_ID");
+        _Next_ID_Slot = _registry.IndexOfField(_collectionHandle, "Next_ID");
+        _Points_Spent_Slot = _registry.IndexOfField(_collectionHandle, "Points_Spent");
         _Unknown_5_Slot = _registry.IndexOfField(_collectionHandle, "Spell_Type");
         _Unknown_6_Slot = _registry.IndexOfField(_collectionHandle, "Spell_Refresh");
 
@@ -129,7 +139,7 @@ public class HandleSend_AA : OpcodeHandler
             uint Required_Level = _extractor.GetUIntAt(_Required_Level_Slot);
             uint Cost = _extractor.GetUIntAt(_Cost_Slot);
             uint Seq = _extractor.GetUIntAt(_Seq_Slot);
-            uint Current_Rank = _extractor.GetUIntAt(_Current_Rank_Slot);
+            uint Rank = _extractor.GetUIntAt(_Rank_Slot);
             int Spell_ID = _extractor.GetIntAt(_Spell_ID_Slot);
             int Upper_Hotkey_SID = _extractor.GetIntAt(_Upper_Hotkey_Slot);
             string Upper_Hotkey = "none";
@@ -193,6 +203,7 @@ public class HandleSend_AA : OpcodeHandler
         FieldDisplayNode root = new FieldDisplayNode();
 
         string Name;
+        uint ID = 0;
 
         try
         {
@@ -205,16 +216,20 @@ public class HandleSend_AA : OpcodeHandler
             int Name_SID = _extractor.GetIntAt(_Name_Slot);
             Name = DbStringGateway.Instance.LookupString(DbStringType.AAName, (uint) Name_SID);
 
-            FieldNodes.AddUIntNode(_extractor, _AA_ID_Slot, "ID", root, "?");
+            ID = FieldNodes.AddUIntNode(_extractor, _AA_ID_Slot, "ID", root, "?");
             FieldNodes.AddDbStringNode(_extractor, _Name_Slot, DbStringType.AAName, "Name", root);
             FieldNodes.AddDbStringNode(_extractor, _Desc_Slot, DbStringType.AADescription, "Description", root);
             FieldNodes.AddDbStringNode(_extractor, _Upper_Hotkey_Slot, DbStringType.AAName, "Upper Hotkey", root);
             FieldNodes.AddDbStringNode(_extractor, _Lower_Hotkey_Slot, DbStringType.AAName, "Lower Hotkey", root);
             FieldNodes.AddUIntNode(_extractor, _Required_Level_Slot, "Required Level", root, "D");
-            FieldNodes.AddUIntNode(_extractor, _Cost_Slot, "Cost", root, "D");
+            FieldNodes.AddIntNode(_extractor, _Spell_ID_Slot, "Spell ID", root, "D");
             FieldNodes.AddUIntNode(_extractor, _Seq_Slot, "Seq", root, "D");
-            FieldNodes.AddUIntNode(_extractor, _Current_Rank_Slot, "Current Rank", root, "D");
-
+            FieldNodes.AddUIntNode(_extractor, _Rank_Slot, "Rank", root, "D");
+            FieldNodes.AddUIntNode(_extractor, _Total_Ranks_Slot, "Total Ranks", root, "D");
+            FieldNodes.AddUIntNode(_extractor, _Previous_ID_Slot, "Previous ID", root, "D");
+            FieldNodes.AddUIntNode(_extractor, _Next_ID_Slot, "Next ID", root, "D");
+            FieldNodes.AddUIntNode(_extractor, _Points_Spent_Slot, "Points Spent", root, "D");
+            FieldNodes.AddUIntNode(_extractor, _Cost_Slot, "Cost", root, "D");
 
             SlotId effectsSlot = _registry.IndexOfField(_collectionHandle, "Effects_Gate");
 
@@ -256,7 +271,7 @@ public class HandleSend_AA : OpcodeHandler
         {
             _extractor.Release();
         }
-        root.Text = "AA: " + Name;
+        root.Text = "AA: " + Name + " (" + ID + ")";
         return root;
     }
 

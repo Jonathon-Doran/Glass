@@ -42,6 +42,7 @@
                 <MenuItem x:Name="ManageVideoSourcesMenuItem" Header="Manage VideoSources..." Click="ManageVideoSources_Click"/>
                 <MenuItem x:Name="ManageVideoDestinationsMenuItem" Header="Manage VideoDestinations..." Click="ManageVideoDestinations_Click"/>
                 <MenuItem Header="_Group Browser..." Click="MenuItem_GroupBrowser_Click"/>
+                <MenuItem Header="_Role Browser..." Click="MenuItem_RoleBrowser_Click"/>
                 
                 <MenuItem x:Name="MenuToggleOsd" Header="Toggle OSD" SubmenuOpened="MenuToggleOsd_SubmenuOpened">
                     <MenuItem Header="G15" Tag="{x:Static models:KeyboardType.G15}" Click="ToggleOsd_Click"/>

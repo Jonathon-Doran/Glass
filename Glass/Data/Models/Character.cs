@@ -141,6 +141,7 @@ public class Character : Entity
     public SpellId[] SpellGems { get; set; } = Array.Empty<SpellId>();
     public uint[] Skills { get; set; } = Array.Empty<uint>();      // skill values, indexed by skill id
     public uint? Mitigation { get; private set; }                   // client mitigation AC; null when an input is missing
+    public ACMitigation? ACMitigation { get; private set; }         // parts of the last mitigation calculation; null when Mitigation is null
 
     // Mitigation calculation.  Worn item AC counts as ItemACNumerator / ItemACDenominator of itself.
     private const uint ItemACNumerator = 4;
@@ -433,17 +434,21 @@ public class Character : Entity
     // RecalculateMitigation
     //
     // Computes this character's mitigation AC, as the client shows it, and stores it in
-    // Mitigation.  The total is the worn item AC scaled by ItemACNumerator / ItemACDenominator,
-    // plus the Defense skill divided by DefenseDivisor, plus the agility divided by
-    // AgilityDivisor when the agility is above AgilityThreshold, plus the class and race AC
-    // bonuses.  The agility is the base value plus the worn agility and the worn heroic agility,
-    // with no cap applied.  The cap is the AC cap for the character's class and level plus the
-    // AC of a shield worn in the secondary position; any part of the total above the cap is
-    // multiplied by the soft cap multiplier.  Buff AC is not included.  When the level, the
-    // agility, the Defense skill, or the AC mitigation row is missing, Mitigation is set to null.
+    // Mitigation.  The inputs and intermediate values of the calculation are stored in
+    // ACMitigation.  The total is the worn item AC before recommended level scaling, multiplied
+    // by ItemACNumerator / ItemACDenominator, plus the Defense skill divided by DefenseDivisor,
+    // plus the agility divided by AgilityDivisor when the agility is above AgilityThreshold,
+    // plus the class and race AC bonuses.  The agility is the base value plus the worn agility
+    // and the worn heroic agility, with no cap applied.  The cap is the AC cap for the
+    // character's class and level plus the AC of a shield worn in the secondary position; any
+    // part of the total above the cap is multiplied by the soft cap multiplier.  Buff AC is not
+    // included.  When the level, the agility, the Defense skill, or the AC mitigation row is
+    // missing, Mitigation and ACMitigation are set to null.
     ///////////////////////////////////////////////////////////////////////////////////////////////
     public void RecalculateMitigation()
     {
+        ACMitigation = null;
+
         if (Level.HasValue == false || Agility.HasValue == false || (uint)EQSkill.Defense >= Skills.Length)
         {
             Mitigation = null;
@@ -460,7 +465,7 @@ public class Character : Entity
             return;
         }
 
-        long itemPart = (long)_wornBonuses.AC * ItemACNumerator / ItemACDenominator;
+        long itemPart = (long)_wornBonuses.UnscaledAC * ItemACNumerator / ItemACDenominator;
         long defensePart = Skills[(uint)EQSkill.Defense] / DefenseDivisor;
 
         long agility = (long)Agility.Value + _wornBonuses.Agility + _wornBonuses.HeroicAgility;
@@ -499,6 +504,31 @@ public class Character : Entity
         }
 
         Mitigation = (uint)mitigation;
+
+        // the elements that make up mitigation, mainly for debug
+        ACMitigation = new ACMitigation
+        {
+            Level = Level.Value,
+            DefenseSkill = Skills[(uint)EQSkill.Defense],
+            BaseAgility = Agility.Value,
+            WornAgility = _wornBonuses.Agility,
+            WornHeroicAgility = _wornBonuses.HeroicAgility,
+            Agility = agility,
+            ScaledItemAC = _wornBonuses.AC,
+            UnscaledItemAC = _wornBonuses.UnscaledAC,
+            ItemPart = itemPart,
+            DefensePart = defensePart,
+            AgilityPart = agilityPart,
+            ClassBonus = classBonus,
+            RaceBonus = raceBonus,
+            Total = total,
+            ShieldAC = shieldAC,
+            TableCap = row.ACCap,
+            Cap = cap,
+            SoftCapMultiplier = row.SoftCapMultiplier,
+            Mitigation = (uint)mitigation
+        };
+
         DebugLog.Write(LogChannel.Fields, "Character.RecalculateMitigation: '" + Name + "' mitigation " + Mitigation
             + " AC: item " + itemPart + " AC, defense " + defensePart + " AC, agility " + agilityPart + " AC, class "
             + classBonus + " AC, race " + raceBonus + " AC, total " + total + " AC, cap " + cap + " AC (shield "
@@ -575,6 +605,8 @@ public class Character : Entity
             }
 
             bonuses.AddScaledBonuses(itemTotals, characterLevel, record.RecommendedLevel);
+            bonuses.UnscaledAC += itemTotals.AC;
+
             DebugLog.Write(LogChannel.Fields, "Character.SumWornBonuses: added '" + record.Name + "' at " +
                 wornPosition.DisplayName() + " on '" + Name + "', item HP " + itemTotals.HP +
                 ", recommended level " + record.RecommendedLevel, LogLevel.Trace);
