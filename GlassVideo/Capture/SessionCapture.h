@@ -23,6 +23,11 @@ public:
     // Call once per frame. Returns true if a valid frame is available.
     bool Capture();
 
+
+    // Reads single pixels from the current frame, one color per point as 0xAARRGGBB.
+    // Returns false if there is no frame or the read fails.
+    bool SamplePixels(const std::vector<POINT>& points, std::vector<uint32_t>& colors);
+
     ID3D11ShaderResourceView* GetShaderResourceView() const;
     bool IsValid() const;
     HWND GetHwnd() const;
@@ -51,5 +56,9 @@ private:
     bool _frameAvailable;
     int _width;
     int _height;
+
+    ID3D11Texture2D* _sampleTexture = nullptr;      // CPU-readable texture the sampled pixels are copied into, one pixel per point
+    UINT _sampleCapacity = 0;                       // width of _sampleTexture, in pixels
+
     std::atomic<bool> _shuttingDown{ false };
 };

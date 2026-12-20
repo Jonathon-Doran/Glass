@@ -138,6 +138,7 @@
   </ItemDefinitionGroup>
   <ItemGroup>
     <ClInclude Include="Capture\CaptureInterop.h" />
+    <ClInclude Include="Capture\StageDetector.h" />
     <ClInclude Include="Consumers\ConsumerInterface.h" />
     <ClInclude Include="Consumers\ConsumerManager.h" />
     <ClInclude Include="Rendering\D3DRenderer.h" />
@@ -154,6 +155,7 @@
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="Capture\CaptureInterop.cpp" />
+    <ClCompile Include="Capture\StageDetector.cpp" />
     <ClCompile Include="Consumers\ConsumerManager.cpp" />
     <ClCompile Include="Rendering\D3DRenderer.cpp" />
     <ClCompile Include="Logger.cpp" />

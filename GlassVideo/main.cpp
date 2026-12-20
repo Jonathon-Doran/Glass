@@ -13,6 +13,7 @@
 #include "Logger.h"
 #include "Rendering\VideoWindow.h"
 #include "Capture\SessionCapture.h"
+#include "Capture\StageDetector.h"
 #include "Consumers\ConsumerManager.h"
 #include "SlotManager.h"
 #include "PipeManager.h"
@@ -26,6 +27,7 @@ PipeManager              g_pipeManager("GlassVideo", "GlassVideo_Cmd", "GlassVid
 std::queue<std::string>  g_commandQueue;
 std::mutex               g_commandMutex;
 ConsumerManager          g_consumerManager;
+static StageDetector     g_stageDetector;
 
 bool g_debugNextFrame = false;
 
@@ -465,6 +467,56 @@ static void OnCommand(const std::string& command)
         Logger::Instance().Write("OnCommand: debugnextframe requested.");
         g_debugNextFrame = true;
     }
+    else if (cmd == "stage_probe_clear")
+    {
+        // stage_probe_clear <sessionName>
+        if (args.size() < 2)
+        {
+            Logger::Instance().Write("OnCommand: stage_probe_clear missing sessionName argument.");
+            return;
+        }
+        Logger::Instance().Write("OnCommand: stage_probe_clear sessionName=%s", args[1].c_str());
+        g_stageDetector.ClearProbes(args[1]);
+    }
+    else if (cmd == "stage_probe")
+    {
+        // stage_probe <sessionName> <stage> <anchor> <x> <y> <red> <green> <blue> <tolerance>
+        if (args.size() < 10)
+        {
+            Logger::Instance().Write("OnCommand: stage_probe missing arguments.");
+            return;
+        }
+        unsigned int stage, anchor, red, green, blue, tolerance;
+        int x, y;
+        if ((!ParseUInt(args[2], stage)) ||
+            (!ParseUInt(args[3], anchor)) ||
+            (!ParseInt(args[4], x)) ||
+            (!ParseInt(args[5], y)) ||
+            (!ParseUInt(args[6], red)) ||
+            (!ParseUInt(args[7], green)) ||
+            (!ParseUInt(args[8], blue)) ||
+            (!ParseUInt(args[9], tolerance)))
+        {
+            Logger::Instance().Write("OnCommand: stage_probe invalid arguments.");
+            return;
+        }
+        if ((red > 255) || (green > 255) || (blue > 255) || (tolerance > 255))
+        {
+            Logger::Instance().Write("OnCommand: stage_probe color or tolerance above 255, ignoring.");
+            return;
+        }
+
+        StageProbe probe = {};
+        probe.stage = stage;
+        probe.anchor = anchor;
+        probe.x = x;
+        probe.y = y;
+        probe.red = (uint8_t)red;
+        probe.green = (uint8_t)green;
+        probe.blue = (uint8_t)blue;
+        probe.tolerance = (uint8_t)tolerance;
+        g_stageDetector.AddProbe(args[1], probe);
+    }
     else
     {
         Logger::Instance().Write("OnCommand: unrecognized command: %s", cmd.c_str());
@@ -523,6 +575,7 @@ int APIENTRY wWinMain(
                 }
             }
             g_slotManager.CaptureAll();
+            g_stageDetector.Detect(g_slotManager, g_pipeManager);
             g_window.Render();
         }
     }

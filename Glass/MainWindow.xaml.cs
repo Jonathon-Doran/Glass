@@ -82,6 +82,9 @@ public partial class MainWindow : Window
         ProtocolStackBootstrap.Initialize();
         GlassContext.SessionRegistry.AllSessionsDisconnected += OnAllSessionsDisconnected;
 
+        GlassContext.AutologinManager = new AutologinManager();
+        GlassContext.GlassVideoPipe.MessageReceived += msg => Dispatcher.Invoke(() => GlassContext.AutologinManager.HandleGlassVideoMessage(msg));
+
         GcMonitor.Start(5);
     }
 

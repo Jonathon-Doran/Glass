@@ -615,6 +615,14 @@ public class Database
         {
             ApplyMigration(conn, 86, Migration_086);
         }
+        if (version < 87)
+        {
+            ApplyMigration(conn, 87, Migration_087);
+        }
+        if (version < 88)
+        {
+            ApplyMigration(conn, 88, Migration_088);
+        }
     }
 
     private int GetSchemaVersion()
@@ -2241,6 +2249,72 @@ public class Database
         ALTER TABLE AARecords RENAME COLUMN seq TO alt_activate;                                -- id used to activate the ability
         ALTER TABLE AARecords ADD COLUMN cooldown         INTEGER NOT NULL DEFAULT 0;           -- reuse time in seconds
         ALTER TABLE AARecords ADD COLUMN timer            INTEGER NOT NULL DEFAULT 0;           -- timer number the cooldown runs on, possibly shared
+    ";
+
+    private const string Migration_087 = @"
+        ALTER TABLE Accounts ADD COLUMN protected_password BLOB;                                -- password encrypted by Windows DPAPI, NULL when not set
+
+        CREATE TABLE IF NOT EXISTS LoginStageProbes (
+            id          INTEGER PRIMARY KEY AUTOINCREMENT,
+            stage       INTEGER NOT NULL,                   -- login stage number, 1 through 8
+            anchor      INTEGER NOT NULL,                   -- 0 center of the client frame, 1 top-left corner
+            x           INTEGER NOT NULL,                   -- pixels right of the anchor
+            y           INTEGER NOT NULL,                   -- pixels below the anchor
+            red         INTEGER NOT NULL,                   -- expected color, 0 through 255 per channel
+            green       INTEGER NOT NULL,
+            blue        INTEGER NOT NULL,
+            tolerance   INTEGER NOT NULL                    -- largest difference allowed in any one channel
+        );
+
+        CREATE TABLE IF NOT EXISTS LoginStageMarkers (
+            id          INTEGER PRIMARY KEY AUTOINCREMENT,
+            stage       INTEGER NOT NULL,                   -- login stage number, 1 through 8
+            kind        INTEGER NOT NULL,                   -- 0 mouse click, 1 keys typed
+            anchor      INTEGER NOT NULL,                   -- 0 center of the client frame, 1 top-left corner
+            x           INTEGER NOT NULL,                   -- marker center, pixels right of the anchor
+            y           INTEGER NOT NULL,                   -- marker center, pixels below the anchor
+            name        TEXT    NOT NULL                    -- what the marker points at
+        );
+
+        INSERT INTO LoginStageProbes (stage, anchor, x, y, red, green, blue, tolerance) VALUES
+            (1, 0,     2,  197,  38,  50,  68, 22),
+            (1, 0,  -268,  197,  38,  48,  64, 20),
+            (1, 0, -1000, -565,   0,   0,   0, 10),
+            (2, 0,  -164,   -5, 174,  20,  16, 40),
+            (2, 0,   150,   -5, 167,  20,  16, 40),
+            (2, 0, -1000, -565,   0,   0,   0, 10),
+            (3, 0,  -258, -198,   0, 101, 148, 20),
+            (3, 0,   220,  -56,  55,  53,  55, 25),
+            (3, 0, -1000, -565,   0,   0,   0, 10),
+            (4, 0,  -258, -198,   0, 101, 148, 20),
+            (4, 0,   220,  -56,   0,   0,   0, 10),
+            (4, 0, -1000, -565,   0,   0,   0, 10),
+            (5, 0,   280,  261,  27,  37, 125, 35),
+            (5, 0,   -20,  -49,   0,   0,   0, 10),
+            (5, 0, -1000, -565,   0,   0,   0, 10),
+            (6, 0,   -19, 1026,  50,  50, 200, 30),
+            (6, 0,    -4,  635,   0,   0,   0, 10),
+            (6, 0, -1000, -565,   0,   0,   0, 10),
+            (7, 1,   110,  960,  19,  22,  33, 15),
+            (7, 1,   170,  960,  19,  22,  33, 15),
+            (7, 1,    60,  990,  19,  22,  33, 15);
+
+        INSERT INTO LoginStageMarkers (stage, kind, anchor, x, y, name) VALUES
+            (1, 0, 0,  166,  195, 'EULA'),
+            (2, 0, 0,    0,    0, 'Logo'),
+            (3, 0, 0,  132,  -56, 'Main Menu'),
+            (4, 1, 0,  131,    7, 'Login Prompt'),
+            (5, 1, 0, -220, -265, 'Server Select'),
+            (7, 0, 1,  122, 1294, 'Character Select');
+    ";
+
+    private const string Migration_088 = @"
+        DELETE FROM LoginStageProbes WHERE stage = 7;
+        INSERT INTO LoginStageProbes (stage, anchor, x, y, red, green, blue, tolerance) VALUES
+            (7, 1, 200, 1349, 20, 22, 33, 10),      -- panel fill beside Reset UI to Default
+            (7, 1, 58, 1318, 41, 42, 49, 14),       -- Enter World button face, left of the text
+            (7, 1, 64, 1438, 41, 42, 49, 14);       -- Quit button face, left of the text
+        UPDATE LoginStageMarkers SET x = 126, y = 1315 WHERE stage = 7;                         -- Enter World, measured from the client area
     ";
 
     //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

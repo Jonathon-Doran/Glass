@@ -98,6 +98,13 @@ public class SessionRegistry
         // Zero means not assigned.
         ///////////////////////////////////////////////////////////////////////////////////////////////
         public int SlotNumber { get; set; }
+
+        ///////////////////////////////////////////////////////////////////////////////////////////////
+        // LoginStage
+        //
+        // The login stage this session's client is showing.  None until a stage is recognized.
+        ///////////////////////////////////////////////////////////////////////////////////////////////
+        public LoginStage LoginStage { get; set; } = LoginStage.None;
     }
 
     //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -219,6 +226,29 @@ public class SessionRegistry
             foreach (KeyValuePair<string, SessionEntry> pair in _sessions)
             {
                 if (pair.Value.Hwnd == hwnd)
+                {
+                    return pair.Key;
+                }
+            }
+        }
+        return null;
+    }
+
+    //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+    // FindSessionBySessionId
+    //
+    // Returns the Inner Space session name of the entry that holds the given network session id,
+    // or null if not found.
+    //
+    // sessionId:  The network session id to look up
+    //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+    public string? FindSessionBySessionId(SessionId sessionId)
+    {
+        lock (_lock)
+        {
+            foreach (KeyValuePair<string, SessionEntry> pair in _sessions)
+            {
+                if (pair.Value.Id == sessionId)
                 {
                     return pair.Key;
                 }

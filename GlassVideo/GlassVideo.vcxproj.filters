@@ -66,6 +66,9 @@
     <ClInclude Include="Consumers\ConsumerManager.h">
       <Filter>Consumers</Filter>
     </ClInclude>
+    <ClInclude Include="Capture\StageDetector.h">
+      <Filter>Capture</Filter>
+    </ClInclude>
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="Logger.cpp">
@@ -97,6 +100,9 @@
     </ClCompile>
     <ClCompile Include="Consumers\ConsumerManager.cpp">
       <Filter>Consumers</Filter>
+    </ClCompile>
+    <ClCompile Include="Capture\StageDetector.cpp">
+      <Filter>Capture</Filter>
     </ClCompile>
   </ItemGroup>
   <ItemGroup>

@@ -181,6 +181,7 @@ void SessionCapture::Shutdown()
         _session.Close();
         _session = nullptr;
     }
+
     if (_framePool)
     {
         _framePool.Close();
@@ -188,6 +189,13 @@ void SessionCapture::Shutdown()
     }
 
     ReleaseFrame();
+
+    if (_sampleTexture)
+    {
+        _sampleTexture->Release();
+        _sampleTexture = nullptr;
+        _sampleCapacity = 0;
+    }
 
     if (_context)
     {
@@ -261,6 +269,124 @@ bool SessionCapture::Capture()
         Logger::Instance().Write("SessionCapture: CreateShaderResourceView failed: 0x%08X", hr);
         return false;
     }
+
+    return true;
+}
+
+//////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+// SamplePixels
+//
+// Reads single pixels from the current frame.  Each point is copied into its own position of a
+// one-row CPU-readable texture, which is then mapped and read.
+//
+// points:  The pixels to read, as frame coordinates measured from the top-left corner of the frame.
+// colors:  Receives one color per point, in the same order, as 0xAARRGGBB; cleared first.
+//
+// Returns true if every color was read, false if there is no frame, a point is outside the frame,
+// or a Direct3D call fails.
+//////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+bool SessionCapture::SamplePixels(const std::vector<POINT>& points, std::vector<uint32_t>& colors)
+{
+    colors.clear();
+
+    if ((_srv == nullptr) || points.empty())
+    {
+        return false;
+    }
+
+    ID3D11Resource* resource = nullptr;
+    _srv->GetResource(&resource);
+    if (resource == nullptr)
+    {
+        Logger::Instance().Write("SessionCapture::SamplePixels: GetResource returned null. hwnd=%p", _hwnd);
+        return false;
+    }
+
+    ID3D11Texture2D* frameTexture = nullptr;
+    HRESULT hr = resource->QueryInterface(__uuidof(ID3D11Texture2D), (void**)&frameTexture);
+    resource->Release();
+    if (FAILED(hr) || (frameTexture == nullptr))
+    {
+        Logger::Instance().Write("SessionCapture::SamplePixels: QueryInterface for Texture2D failed: 0x%08X hwnd=%p",
+            hr, _hwnd);
+        return false;
+    }
+
+    D3D11_TEXTURE2D_DESC frameDesc = {};
+    frameTexture->GetDesc(&frameDesc);
+
+    UINT count = (UINT)points.size();
+    for (UINT index = 0; index < count; index++)
+    {
+        if ((points[index].x < 0) || (points[index].y < 0) ||
+            (points[index].x >= (LONG)frameDesc.Width) || (points[index].y >= (LONG)frameDesc.Height))
+        {
+            frameTexture->Release();
+            return false;
+        }
+    }
+
+    if ((_sampleTexture == nullptr) || (_sampleCapacity < count))
+    {
+        if (_sampleTexture != nullptr)
+        {
+            _sampleTexture->Release();
+            _sampleTexture = nullptr;
+            _sampleCapacity = 0;
+        }
+
+        D3D11_TEXTURE2D_DESC sampleDesc = {};
+        sampleDesc.Width = count;
+        sampleDesc.Height = 1;
+        sampleDesc.MipLevels = 1;
+        sampleDesc.ArraySize = 1;
+        sampleDesc.Format = frameDesc.Format;
+        sampleDesc.SampleDesc.Count = 1;
+        sampleDesc.Usage = D3D11_USAGE_STAGING;
+        sampleDesc.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
+
+        hr = _device->CreateTexture2D(&sampleDesc, nullptr, &_sampleTexture);
+        if (FAILED(hr))
+        {
+            Logger::Instance().Write("SessionCapture::SamplePixels: CreateTexture2D for %u pixels failed: 0x%08X hwnd=%p",
+                count, hr, _hwnd);
+            _sampleTexture = nullptr;
+            frameTexture->Release();
+            return false;
+        }
+
+        _sampleCapacity = count;
+        Logger::Instance().Write("SessionCapture::SamplePixels: sample texture created for %u pixels. frame=%ux%u hwnd=%p",
+            count, frameDesc.Width, frameDesc.Height, _hwnd);
+    }
+
+    for (UINT index = 0; index < count; index++)
+    {
+        D3D11_BOX box = {};
+        box.left = (UINT)points[index].x;
+        box.top = (UINT)points[index].y;
+        box.front = 0;
+        box.right = box.left + 1;
+        box.bottom = box.top + 1;
+        box.back = 1;
+        _context->CopySubresourceRegion(_sampleTexture, 0, index, 0, 0, frameTexture, 0, &box);
+    }
+    frameTexture->Release();
+
+    D3D11_MAPPED_SUBRESOURCE mapped = {};
+    hr = _context->Map(_sampleTexture, 0, D3D11_MAP_READ, 0, &mapped);
+    if (FAILED(hr))
+    {
+        Logger::Instance().Write("SessionCapture::SamplePixels: Map failed: 0x%08X hwnd=%p", hr, _hwnd);
+        return false;
+    }
+
+    const uint32_t* row = (const uint32_t*)mapped.pData;
+    for (UINT index = 0; index < count; index++)
+    {
+        colors.push_back(row[index]);
+    }
+    _context->Unmap(_sampleTexture, 0);
 
     return true;
 }

@@ -590,6 +590,7 @@ public class ProfileManager
                         string cmd = "slot_assign " + slot + " " + sessionName + " " + hwnd.ToString("X");
                         DebugLog.Write(LogChannel.Sessions, "ProfileManager.HandleISXGlassMessage: sending " + cmd, LogLevel.Trace);
                         GlassContext.GlassVideoPipe.Send(cmd);
+                        GlassContext.AutologinManager.StartWatching(sessionName);
                     }
                     else
                     {
@@ -613,6 +614,7 @@ public class ProfileManager
                     string sessionName = parts[1];
                     DebugLog.Write(LogChannel.Sessions, "ProfileManager.HandleISXGlassMessage: session_disconnected: "
                         + sessionName, LogLevel.Trace);
+                    GlassContext.AutologinManager.StopWatching(sessionName);
                     GlassContext.GlassVideoPipe.Send("unassign " + sessionName);
                     if (GlassContext.SessionRegistry != null)
                     {
