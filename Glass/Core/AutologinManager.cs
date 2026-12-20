@@ -2,6 +2,11 @@
 using Glass.Core.Signals;
 using Glass.Data.Models;
 using Glass.Data.Repositories;
+using Glass.UI.Dialogs;
+using System.Runtime.InteropServices;
+using System.Windows;
+using System.Windows.Input;
+using System.Windows.Media;
 
 namespace Glass.Core;
 
@@ -16,7 +21,37 @@ public class AutologinManager
 {
     private const LogLevel defaultLoglevel = LogLevel.Trace;
 
-    private readonly List<LoginStageProbe> _probes = new List<LoginStageProbe>();   // sent to GlassVideo for each watched session
+    private readonly List<LoginStageProbe> _probes = new List<LoginStageProbe>();       // sent to GlassVideo for each watched session
+    private readonly List<LoginStageMarker> _markers = new List<LoginStageMarker>();    // read from the database when markers are turned on
+    private bool _markersEnabled = false;                                               // true while markers are drawn for the active client
+    private readonly Dictionary<RegionOverlayWindow, LoginStageMarker> _markerWindows =
+         new Dictionary<RegionOverlayWindow, LoginStageMarker>();                        // open marker windows and the marker each one shows
+
+    // A point in a window's client area or on the screen, in physical pixels
+    [StructLayout(LayoutKind.Sequential)]
+    private struct NativePoint
+    {
+        public int X;
+        public int Y;
+    }
+
+    // The edges of a rectangle, in physical pixels
+    [StructLayout(LayoutKind.Sequential)]
+    private struct NativeRect
+    {
+        public int Left;
+        public int Top;
+        public int Right;
+        public int Bottom;
+    }
+
+    // Read the size of a window's client area
+    [DllImport("user32.dll", SetLastError = true)]
+    private static extern bool GetClientRect(IntPtr hWnd, out NativeRect rect);
+
+    // Convert a point in a window's client area to screen coordinates
+    [DllImport("user32.dll", SetLastError = true)]
+    private static extern bool ClientToScreen(IntPtr hWnd, ref NativePoint point);
 
     ///////////////////////////////////////////////////////////////////////////////////////////
     // AutologinManager (constructor)
@@ -26,6 +61,7 @@ public class AutologinManager
     public AutologinManager()
     {
         GlassContext.SignalBus.Subscribe<SignalSessionAdded>(OnSessionAdded);
+        GlassContext.FocusTracker.SessionActivated += OnSessionActivated;
         DebugLog.Write(LogChannel.Sessions, "AutologinManager: created, subscribed to SignalSessionAdded.",
             defaultLoglevel);
     }
@@ -67,6 +103,13 @@ public class AutologinManager
             + stage.ToDisplayString() + " (" + (uint)stage + ").", defaultLoglevel);
 
         GlassContext.SignalBus.Publish(new SignalLoginStageChanged(sessionName, stage));
+
+        if (sessionName == GlassContext.FocusTracker.ActiveSession)
+        {
+            DebugLog.Write(LogChannel.Sessions, "AutologinManager.SetStage: " + sessionName
+                + " is the active client, markers redrawn.", defaultLoglevel);
+            RefreshMarkers();
+        }
     }
 
     ///////////////////////////////////////////////////////////////////////////////////////////
@@ -209,5 +252,347 @@ public class AutologinManager
             + signal.CharacterName + ") entered the world.", defaultLoglevel);
         SetStage(sessionName, LoginStage.InWorld);
         StopWatching(sessionName);
+    }
+
+    ///////////////////////////////////////////////////////////////////////////////////////////
+    // FindClientArea
+    //
+    // Reads where a window's client area is on the screen, in physical pixels.
+    //
+    // hwnd:    The window to measure.
+    // left:    Receives the screen x of the client area's left edge.
+    // top:     Receives the screen y of the client area's top edge.
+    // width:   Receives the width of the client area.
+    // height:  Receives the height of the client area.
+    //
+    // Returns true when the client area was read, false when the window cannot be measured.
+    ///////////////////////////////////////////////////////////////////////////////////////////
+    private bool FindClientArea(IntPtr hwnd, out int left, out int top, out uint width, out uint height)
+    {
+        left = 0;
+        top = 0;
+        width = 0;
+        height = 0;
+
+        if (hwnd == IntPtr.Zero)
+        {
+            DebugLog.Write(LogChannel.Sessions, "AutologinManager.FindClientArea: no window handle, client area "
+                + "not read.", LogLevel.Warn);
+            return false;
+        }
+
+        if (!GetClientRect(hwnd, out NativeRect rect))
+        {
+            DebugLog.Write(LogChannel.Sessions, "AutologinManager.FindClientArea: GetClientRect failed for window 0x"
+                + hwnd.ToString("X") + ", Win32 error " + Marshal.GetLastWin32Error() + ".", LogLevel.Error);
+            return false;
+        }
+
+        NativePoint origin = new NativePoint();
+        if (!ClientToScreen(hwnd, ref origin))
+        {
+            DebugLog.Write(LogChannel.Sessions, "AutologinManager.FindClientArea: ClientToScreen failed for window 0x"
+                + hwnd.ToString("X") + ", Win32 error " + Marshal.GetLastWin32Error() + ".", LogLevel.Error);
+            return false;
+        }
+
+        left = origin.X;
+        top = origin.Y;
+        width = (uint)(rect.Right - rect.Left);
+        height = (uint)(rect.Bottom - rect.Top);
+
+        DebugLog.Write(LogChannel.Sessions, "AutologinManager.FindClientArea: window 0x" + hwnd.ToString("X")
+            + " client area is " + width + " by " + height + " at (" + left + "," + top + ").", defaultLoglevel);
+        return true;
+    }
+
+    ///////////////////////////////////////////////////////////////////////////////////////////
+    // CloseMarkers
+    //
+    // Closes every open marker window and forgets them.
+    ///////////////////////////////////////////////////////////////////////////////////////////
+    private void CloseMarkers()
+    {
+        List<RegionOverlayWindow> windows = new List<RegionOverlayWindow>(_markerWindows.Keys);
+        _markerWindows.Clear();
+
+        foreach (RegionOverlayWindow window in windows)
+        {
+            window.Close();
+        }
+
+        DebugLog.Write(LogChannel.Sessions, "AutologinManager.CloseMarkers: closed " + windows.Count
+            + " marker windows.", defaultLoglevel);
+    }
+
+    ///////////////////////////////////////////////////////////////////////////////////////////
+    // FindActiveEntry
+    //
+    // Finds the session entry of the client that has focus, or last had it.
+    //
+    // Returns the entry, or null when no client has had focus or the session has no entry.
+    ///////////////////////////////////////////////////////////////////////////////////////////
+    private SessionRegistry.SessionEntry? FindActiveEntry()
+    {
+        string? sessionName = GlassContext.FocusTracker.ActiveSession;
+        if (sessionName == null)
+        {
+            DebugLog.Write(LogChannel.Sessions, "AutologinManager.FindActiveEntry: no client has had focus.",
+                defaultLoglevel);
+            return null;
+        }
+
+        SessionRegistry.SessionEntry? entry = GlassContext.SessionRegistry.GetSession(sessionName);
+        if (entry == null)
+        {
+            DebugLog.Write(LogChannel.Sessions, "AutologinManager.FindActiveEntry: active session " + sessionName
+                + " has no session entry.", LogLevel.Warn);
+            return null;
+        }
+
+        DebugLog.Write(LogChannel.Sessions, "AutologinManager.FindActiveEntry: active session is " + sessionName
+            + ", stage " + entry.LoginStage.ToDisplayString() + " (" + (uint)entry.LoginStage + ").", defaultLoglevel);
+        return entry;
+    }
+
+    ///////////////////////////////////////////////////////////////////////////////////////////
+    // OnMarkerReleased
+    //
+    // Handles the left mouse button being released on a marker window.  Takes the center of the
+    // window as the marker's new point on the active client, and stores it when it has changed.
+    //
+    // sender:  The marker window.
+    // e:       Event data, unused.
+    ///////////////////////////////////////////////////////////////////////////////////////////
+    private void OnMarkerReleased(object sender, MouseButtonEventArgs e)
+    {
+        RegionOverlayWindow? window = sender as RegionOverlayWindow;
+        if (window == null || !_markerWindows.TryGetValue(window, out LoginStageMarker? marker))
+        {
+            DebugLog.Write(LogChannel.Sessions, "AutologinManager.OnMarkerReleased: the sender is not an open "
+                + "marker window, nothing stored.", LogLevel.Warn);
+            return;
+        }
+
+        SessionRegistry.SessionEntry? entry = FindActiveEntry();
+        if (entry == null)
+        {
+            DebugLog.Write(LogChannel.Sessions, "AutologinManager.OnMarkerReleased: no active client, marker '"
+                + marker.Name + "' not stored.", LogLevel.Warn);
+            return;
+        }
+
+        if (!FindClientArea(entry.Hwnd, out int clientLeft, out int clientTop, out uint clientWidth,
+            out uint clientHeight))
+        {
+            DebugLog.Write(LogChannel.Sessions, "AutologinManager.OnMarkerReleased: client area of "
+                + entry.SessionName + " not read, marker '" + marker.Name + "' not stored.", LogLevel.Warn);
+            return;
+        }
+
+        PresentationSource? source = PresentationSource.FromVisual(window);
+        if (source == null || source.CompositionTarget == null)
+        {
+            DebugLog.Write(LogChannel.Sessions, "AutologinManager.OnMarkerReleased: marker window has no "
+                + "presentation source, marker '" + marker.Name + "' not stored.", LogLevel.Error);
+            return;
+        }
+
+        // Center of the marker window on the screen, in physical pixels.
+        Point center = source.CompositionTarget.TransformToDevice.Transform(
+            new Point(window.Left + window.Width / 2.0, window.Top + window.Height / 2.0));
+
+        int x = (int)Math.Round(center.X) - clientLeft;
+        int y = (int)Math.Round(center.Y) - clientTop;
+        if (marker.Anchor == LoginAnchor.FrameCenter)
+        {
+            x -= (int)(clientWidth / 2);
+            y -= (int)(clientHeight / 2);
+        }
+
+        if (x == marker.X && y == marker.Y)
+        {
+            DebugLog.Write(LogChannel.Sessions, "AutologinManager.OnMarkerReleased: marker '" + marker.Name
+                + "' has not moved from (" + x + "," + y + ").", defaultLoglevel);
+            return;
+        }
+
+        DebugLog.Write(LogChannel.Sessions, "AutologinManager.OnMarkerReleased: marker '" + marker.Name
+            + "' moved from (" + marker.X + "," + marker.Y + ") to (" + x + "," + y + ").", defaultLoglevel);
+
+        marker.X = x;
+        marker.Y = y;
+        bool stored = AutologinGateway.Instance.StoreMarkerPosition(marker);
+        if (!stored)
+        {
+            DebugLog.Write(LogChannel.Sessions, "AutologinManager.OnMarkerReleased: marker '" + marker.Name
+                + "' position was not stored in the database.", LogLevel.Error);
+        }
+    }
+
+    ///////////////////////////////////////////////////////////////////////////////////////////
+    // ShowMarker
+    //
+    // Opens a marker window centered on a marker's point on a client, without activating it.
+    // A click marker and a key marker each get their own color.
+    //
+    // marker:        The marker to show.
+    // clientLeft:    Screen x of the left edge of the client area, in physical pixels.
+    // clientTop:     Screen y of the top edge of the client area, in physical pixels.
+    // clientWidth:   Width of the client area, in physical pixels.
+    // clientHeight:  Height of the client area, in physical pixels.
+    ///////////////////////////////////////////////////////////////////////////////////////////
+    private void ShowMarker(LoginStageMarker marker, int clientLeft, int clientTop, uint clientWidth,
+        uint clientHeight)
+    {
+        int pointX = clientLeft + marker.X;
+        int pointY = clientTop + marker.Y;
+        if (marker.Anchor == LoginAnchor.FrameCenter)
+        {
+            pointX += (int)(clientWidth / 2);
+            pointY += (int)(clientHeight / 2);
+        }
+
+        string brushKey = "GlassLoginClickMarkerBrush";
+        if (marker.Kind == LoginMarkerKind.Keys)
+        {
+            brushKey = "GlassLoginKeyMarkerBrush";
+        }
+
+        double size = (double)Application.Current.FindResource("GlassLoginMarkerSize");
+        Brush brush = (Brush)Application.Current.FindResource(brushKey);
+
+        RegionOverlayWindow window = new RegionOverlayWindow();
+        window.ShowActivated = false;
+        window.BorderColor = brush;
+        window.HandleColor = brush;
+        window.Width = size;
+        window.Height = size;
+        window.Show();
+
+        PresentationSource? source = PresentationSource.FromVisual(window);
+        if (source == null || source.CompositionTarget == null)
+        {
+            DebugLog.Write(LogChannel.Sessions, "AutologinManager.ShowMarker: marker window has no presentation "
+                + "source, marker '" + marker.Name + "' not shown.", LogLevel.Error);
+            window.Close();
+            return;
+        }
+
+        // The marker point in WPF units, with the window centered on it.
+        Point logical = source.CompositionTarget.TransformFromDevice.Transform(new Point(pointX, pointY));
+        window.Left = logical.X - size / 2.0;
+        window.Top = logical.Y - size / 2.0;
+
+        window.MouseLeftButtonUp += OnMarkerReleased;
+        _markerWindows[window] = marker;
+
+        DebugLog.Write(LogChannel.Sessions, "AutologinManager.ShowMarker: marker '" + marker.Name + "' ("
+            + marker.Kind + ") shown at screen (" + pointX + "," + pointY + "), offset (" + marker.X + ","
+            + marker.Y + ") from " + marker.Anchor + ".", defaultLoglevel);
+    }
+
+    ///////////////////////////////////////////////////////////////////////////////////////////
+    // RefreshMarkers
+    //
+    // Closes the open markers and, when markers are turned on, shows the markers for the login
+    // stage of the active client.  Runs on the UI thread, passing itself there when called from
+    // another thread.
+    ///////////////////////////////////////////////////////////////////////////////////////////
+    private void RefreshMarkers()
+    {
+        if (!Application.Current.Dispatcher.CheckAccess())
+        {
+            DebugLog.Write(LogChannel.Sessions, "AutologinManager.RefreshMarkers: called off the UI thread, "
+                + "passed to the UI thread.", defaultLoglevel);
+            Application.Current.Dispatcher.BeginInvoke(new Action(RefreshMarkers));
+            return;
+        }
+
+        CloseMarkers();
+
+        if (!_markersEnabled)
+        {
+            DebugLog.Write(LogChannel.Sessions, "AutologinManager.RefreshMarkers: markers are off, none shown.",
+                defaultLoglevel);
+            return;
+        }
+
+        SessionRegistry.SessionEntry? entry = FindActiveEntry();
+        if (entry == null)
+        {
+            DebugLog.Write(LogChannel.Sessions, "AutologinManager.RefreshMarkers: no active client, no markers "
+                + "shown.", defaultLoglevel);
+            return;
+        }
+
+        if (!FindClientArea(entry.Hwnd, out int clientLeft, out int clientTop, out uint clientWidth,
+            out uint clientHeight))
+        {
+            DebugLog.Write(LogChannel.Sessions, "AutologinManager.RefreshMarkers: no active client, no markers "
+                + "shown.", defaultLoglevel);
+            DebugLog.Write(LogChannel.Console, "Login markers: None shown, no client has had focus.", LogLevel.Info);
+            return;
+        }
+
+        uint shown = 0;
+        foreach (LoginStageMarker marker in _markers)
+        {
+            if (marker.Stage != entry.LoginStage)
+            {
+                continue;
+            }
+
+            ShowMarker(marker, clientLeft, clientTop, clientWidth, clientHeight);
+            shown++;
+        }
+
+        DebugLog.Write(LogChannel.Sessions, "AutologinManager.RefreshMarkers: " + shown + " markers shown for "
+            + entry.SessionName + " in stage " + entry.LoginStage.ToDisplayString() + " ("
+            + (uint)entry.LoginStage + ").", defaultLoglevel);
+        DebugLog.Write(LogChannel.Console, "Login markers: " + shown + " shown for " + entry.SessionName + " in "
+            + entry.LoginStage.ToDisplayString() + " (" + (uint)entry.LoginStage + ")", LogLevel.Info);
+    }
+
+    ///////////////////////////////////////////////////////////////////////////////////////////
+    // ToggleMarkers
+    //
+    // Turns the login markers on when they are off, and off when they are on.  Turning them on
+    // reads the markers from the database.
+    //
+    // Returns true when the markers are now on, false when they are now off.
+    ///////////////////////////////////////////////////////////////////////////////////////////
+    public bool ToggleMarkers()
+    {
+        _markersEnabled = !_markersEnabled;
+
+        if (_markersEnabled)
+        {
+            uint loaded = AutologinGateway.Instance.LoadMarkers(_markers);
+            DebugLog.Write(LogChannel.Sessions, "AutologinManager.ToggleMarkers: markers turned on, " + loaded
+                + " markers read from the database.", defaultLoglevel);
+        }
+        else
+        {
+            DebugLog.Write(LogChannel.Sessions, "AutologinManager.ToggleMarkers: markers turned off.",
+                defaultLoglevel);
+        }
+
+        RefreshMarkers();
+        return _markersEnabled;
+    }
+
+    ///////////////////////////////////////////////////////////////////////////////////////////
+    // OnSessionActivated
+    //
+    // Handles a different client gaining focus by redrawing the markers.
+    //
+    // sessionName:  The Inner Space session that gained focus.
+    ///////////////////////////////////////////////////////////////////////////////////////////
+    private void OnSessionActivated(string sessionName)
+    {
+        DebugLog.Write(LogChannel.Sessions, "AutologinManager.OnSessionActivated: " + sessionName
+            + " gained focus, markers redrawn.", defaultLoglevel);
+        RefreshMarkers();
     }
 }

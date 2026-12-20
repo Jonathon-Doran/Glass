@@ -77,6 +77,10 @@
                                   Content="Heal"
                                   Style="{StaticResource StripButtonStyle}"
                                   Click="HealingButton_Click"/>
+            <controls:StripButton x:Name="LoginMarkersButton"
+                                  Content="Login"
+                                  Style="{StaticResource StripButtonStyle}"
+                                  Click="LoginMarkersButton_Click"/>
         </StackPanel>
 
         <Border x:Name="LightBar" Grid.Column="1" Grid.Row="0"

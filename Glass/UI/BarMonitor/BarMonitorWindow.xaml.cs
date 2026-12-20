@@ -5,6 +5,7 @@ using Glass.Input;
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Interop;
+using System.Windows.Media;
 
 namespace Glass;
 
@@ -271,6 +272,31 @@ public partial class BarMonitorWindow : Window
         bool placed = _healingDisplay.Toggle();
         DebugLog.Write(LogChannel.UI, "BarMonitorWindow.HealingButton_Click: Heal button pressed, tile "
             + (placed ? "placed." : "removed."), defaultLoglevel);
+    }
+
+    //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+    // LoginMarkersButton_Click
+    //
+    // Turns the login markers on when they are off, and off when they are on.
+    //
+    // sender:  The Login button.
+    // e:       Event data, unused.
+    //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+    private void LoginMarkersButton_Click(object sender, RoutedEventArgs e)
+    {
+        bool shown = GlassContext.AutologinManager.ToggleMarkers();
+        if (shown)
+        {
+            LoginMarkersButton.Background = (Brush)FindResource("GlassGoldMidBrush");
+            LoginMarkersButton.Foreground = (Brush)FindResource("GlassPanelBrush");
+        }
+        else
+        {
+            LoginMarkersButton.ClearValue(BackgroundProperty);
+            LoginMarkersButton.ClearValue(ForegroundProperty);
+        }
+        DebugLog.Write(LogChannel.UI, "BarMonitorWindow.LoginMarkersButton_Click: Login button pressed, markers "
+            + (shown ? "on." : "off."), defaultLoglevel);
     }
 
     //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

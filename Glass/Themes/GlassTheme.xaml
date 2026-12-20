@@ -140,6 +140,12 @@
         <Setter Property="Foreground" Value="{StaticResource GlassTextNormalBrush}"/>
     </Style>
 
+    <!-- Login markers.  A marker is a square outline drawn over a client where a login step acts.  The size is in
+         WPF units.  Click markers and key markers each have their own color. -->
+    <sys:Double x:Key="GlassLoginMarkerSize">40</sys:Double>
+    <SolidColorBrush x:Key="GlassLoginClickMarkerBrush" Color="{StaticResource GlassGoldMidColor}"/>
+    <SolidColorBrush x:Key="GlassLoginKeyMarkerBrush" Color="{StaticResource GlassCyanMidColor}"/>
+    
     <!-- Shared scroll.  Content that does not fit scrolls vertically, and a vertical touch drag pans it. -->
     <Style x:Key="GlassScrollStyle" TargetType="{x:Type ScrollViewer}">
         <Setter Property="PanningMode" Value="VerticalOnly"/>
