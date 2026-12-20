@@ -158,7 +158,7 @@ public class HandleAction : OpcodeHandler
                     sourceId + ", 0x" + sourceId.Value.ToString("X4") + ")", root);
             FieldNodes.AddLabeledNode(_extractor, _skill_Slot, "Skill: " + Skills.GetSkillName(skillId), root);
 
-            string spellName = SpellCatalog.Instance.LookupSpell(spellId);
+            string spellName = SpellCatalog.Instance.GetSpellName(spellId);
             FieldNodes.AddLabeledNode(_extractor, _spellId_Slot, "Spell: " + spellName + " (" +
                 spellId + ", 0x" + spellId.Value.ToString("X4") + ")", root);
             FieldNodes.AddUIntNode(_extractor, _level_Slot, "Level", root, "D");

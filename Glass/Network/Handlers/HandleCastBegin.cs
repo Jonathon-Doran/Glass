@@ -127,7 +127,7 @@ public class HandleCastBegin : OpcodeHandler
 
             SpellId spellID = (SpellId) _extractor.GetUIntAt(_spellIdSlot);
             SpawnId casterID = (SpawnId) _extractor.GetUIntAt(_casterIdSlot);
-            spellName = SpellCatalog.Instance.LookupSpell(spellID);
+            spellName = SpellCatalog.Instance.GetSpellName(spellID);
             casterName = ZoneRepository.Instance.LookupSpawnName(zoneId, casterID);
 
             FieldNodes.AddLabeledNode(_extractor, _spellIdSlot, "Spell: " + spellName + " (" +

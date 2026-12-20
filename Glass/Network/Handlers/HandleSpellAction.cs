@@ -193,8 +193,8 @@ public class HandleSpellAction : OpcodeHandler
 
         character.SpellGems[spellGem] = next;
         DebugLog.Write(LogChannel.Opcodes, "HandleSpellAction.HandleZoneToClient: '" + character.Name + "' slot "
-            + spellGem + " changed from " + SpellCatalog.Instance.LookupSpell(previous) + " to "
-            + SpellCatalog.Instance.LookupSpell(next) + ".", defaultLoglevel);
+            + spellGem + " changed from " + SpellCatalog.Instance.GetSpellName(previous) + " to "
+            + SpellCatalog.Instance.GetSpellName(next) + ".", defaultLoglevel);
         HealingCoordinator.Instance.OnSpellGemsChanged(character.EntityId);
     }
 
@@ -219,7 +219,7 @@ public class HandleSpellAction : OpcodeHandler
             GateHandle rootGate = _extractor.Extract(_top_level_gate, data);
 
             SpellId spellID = (SpellId) _extractor.GetUIntAt(_spellIDSlot);
-            spellName = SpellCatalog.Instance.LookupSpell(spellID);
+            spellName = SpellCatalog.Instance.GetSpellName(spellID);
 
             FieldNodes.AddLabeledNode(_extractor, _spellIDSlot, "Spell: " + spellName + " (" +
                 spellID + ", 0x" + spellID.Value.ToString("X4") + ")", root);

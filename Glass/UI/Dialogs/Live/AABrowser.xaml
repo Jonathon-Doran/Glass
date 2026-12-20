@@ -1,0 +1,54 @@
+﻿<Window x:Class="Glass.AABrowser"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:ui="http://schemas.modernwpf.com/2019"
+        ui:WindowHelper.UseModernWindowStyle="True"
+        Title="AA Browser" Height="760" Width="900">
+    <DockPanel>
+        <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="4">
+            <TextBlock Text="Character:" VerticalAlignment="Center" Margin="0,0,4,0"/>
+            <ComboBox x:Name="CharacterPicker" Width="180" Margin="0,0,12,0"
+                      SelectionChanged="CharacterPicker_SelectionChanged"/>
+            <TextBlock Text="Filter:" VerticalAlignment="Center" Margin="0,0,4,0"/>
+            <TextBox x:Name="FilterText" Width="200" Margin="0,0,12,0"
+                     TextChanged="FilterText_TextChanged"
+                     ToolTip="Part of an AA name, or an AA id in decimal or 0x hex."/>
+            <Button x:Name="ButtonRefresh" Content="Refresh"
+                    Click="Button_Refresh_Click" Padding="8,4" Margin="0,0,4,0"/>
+            <Button x:Name="ButtonCopyAll" Content="Copy All"
+                    Click="Button_CopyAll_Click" Padding="8,4"/>
+        </StackPanel>
+        <TextBlock x:Name="ResultCount" DockPanel.Dock="Top" Margin="4,0,4,4"
+                   Text="Not yet refreshed"/>
+        <Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="*"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="300"/>
+            </Grid.RowDefinitions>
+            <ListView x:Name="AAList" Grid.Row="0" Margin="4"
+                      SelectionMode="Extended"
+                      SelectionChanged="AAList_SelectionChanged"
+                      ScrollViewer.VerticalScrollBarVisibility="Auto">
+                <ListView.CommandBindings>
+                    <CommandBinding Command="ApplicationCommands.Copy" Executed="AAList_CopyExecuted"/>
+                </ListView.CommandBindings>
+                <ListView.View>
+                    <GridView>
+                        <GridViewColumn Header="Name" Width="280" DisplayMemberBinding="{Binding Name}"/>
+                        <GridViewColumn Header="Rank" Width="220" DisplayMemberBinding="{Binding Rank}"/>
+                        <GridViewColumn Header="AA Id" Width="140" DisplayMemberBinding="{Binding IdDisplay}"/>
+                    </GridView>
+                </ListView.View>
+            </ListView>
+            <GridSplitter Grid.Row="1" Height="4" HorizontalAlignment="Stretch"/>
+            <TextBox x:Name="DetailText" Grid.Row="2" Margin="4"
+                     IsReadOnly="True"
+                     TextWrapping="Wrap"
+                     FontFamily="Consolas"
+                     FontSize="13"
+                     BorderThickness="0"
+                     VerticalScrollBarVisibility="Auto"/>
+        </Grid>
+    </DockPanel>
+</Window>

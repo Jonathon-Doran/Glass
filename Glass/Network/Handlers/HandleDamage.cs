@@ -237,7 +237,7 @@ public class HandleDamage : OpcodeHandler
                     attackerId + ", 0x" + attackerId.Value.ToString("X4") + ")", root);
             FieldNodes.AddIntNode(_extractor, _damage_Slot, "Damage", root, "D");
             FieldNodes.AddUIntNode(_extractor, _flags_Slot, "Flags", root, "X2");
-            string spellName = SpellCatalog.Instance.LookupSpell(spellId);
+            string spellName = SpellCatalog.Instance.GetSpellName(spellId);
             FieldNodes.AddLabeledNode(_extractor, _spellId_Slot, "Spell: " + spellName + " (" + ((int) (spellId.Value)).ToString() + ")", root);
             FieldNodes.AddUIntNode(_extractor, _attackerLevel_Slot, "Attacker Level", root, "D");
             FieldNodes.AddFloatNode(_extractor, _unknown1_Slot, "Unknown 1", root, "F2");

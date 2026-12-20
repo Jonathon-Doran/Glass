@@ -186,7 +186,7 @@ public class HandleDeath : OpcodeHandler
                     killerId + ", 0x" + killerId.Value.ToString("X4") + ")", root);
             FieldNodes.AddLabeledNode(_extractor, _skill_Slot, "Skill: " + Skills.GetSkillName(skillId), root);
 
-            string spellName = SpellCatalog.Instance.LookupSpell(spellId);
+            string spellName = SpellCatalog.Instance.GetSpellName(spellId);
             FieldNodes.AddLabeledNode(_extractor, _spellId_Slot, "Spell: " + spellName + " (" +
                 spellId + ", 0x" + spellId.Value.ToString("X4") + ")", root);
             FieldNodes.AddUIntNode(_extractor, _damage_Slot, "Damage", root, "D");

@@ -129,7 +129,7 @@ public class HandleCastRequest: OpcodeHandler
             }
 
             SpellId spellID = (SpellId) _extractor.GetUIntAt(_spellIdSlot);
-            spellName = SpellCatalog.Instance.LookupSpell(spellID);
+            spellName = SpellCatalog.Instance.GetSpellName(spellID);
 
             FieldNodes.AddLabeledNode(_extractor, _spellIdSlot, "Spell: " + spellName + " (" +
                 spellID + ", 0x" + spellID.Value.ToString("X8") + ")", root);

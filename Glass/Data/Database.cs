@@ -611,6 +611,10 @@ public class Database
         {
             ApplyMigration(conn, 85, Migration_085);
         }
+        if (version < 86)
+        {
+            ApplyMigration(conn, 86, Migration_086);
+        }
     }
 
     private int GetSchemaVersion()
@@ -2233,6 +2237,11 @@ public class Database
         ALTER TABLE AARecords ADD COLUMN points_spent     INTEGER NOT NULL DEFAULT 0;           -- AA points spent through this rank
     ";
 
+    private const string Migration_086 = @"
+        ALTER TABLE AARecords RENAME COLUMN seq TO alt_activate;                                -- id used to activate the ability
+        ALTER TABLE AARecords ADD COLUMN cooldown         INTEGER NOT NULL DEFAULT 0;           -- reuse time in seconds
+        ALTER TABLE AARecords ADD COLUMN timer            INTEGER NOT NULL DEFAULT 0;           -- timer number the cooldown runs on, possibly shared
+    ";
 
     //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 

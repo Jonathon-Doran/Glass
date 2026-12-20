@@ -44,8 +44,11 @@ public class AARecord
     public string Description { get; set; } = string.Empty;
     public uint RequiredLevel { get; set; }
     public uint Cost { get; set; }
-    public uint Seq { get; set; }
+    public uint AltActivate { get; set; }
     public SpellId SpellId { get; set; } = SpellId.None;            // optional spell cast by the AA
+    public uint Cooldown { get; set; }
+    public uint Timer { get; set; }                                 // timer used for cooldown, possibly shared
+
     public List<AAEffect> Effects { get; set; } = new List<AAEffect>();
     
     // These tables are a stupid idea
@@ -193,5 +196,24 @@ public class AARecord
         DebugLog.Write(LogChannel.Fields, "AARecord.FormatDescription: AA " + Id + " '" + Name + "' formatted, "
             + replaced + " tokens replaced.", LogLevel.Trace);
         return result.ToString();
+    }
+
+    ///////////////////////////////////////////////////////////////////////////////////////////////
+    // FormatCooldown
+    //
+    // Format a time value in seconds as a printable string.  Example:  120 = "0:02:00"
+    //
+    // timer_seconds:  The time value in seconds
+    //
+    // Returns a string with the formatted time
+    ///////////////////////////////////////////////////////////////////////////////////////////////
+    public static string FormatCooldown(uint timer_seconds)
+    {
+        uint hours = timer_seconds / 3600;
+        uint minutes = (timer_seconds % 3600) / 60;
+        uint seconds = timer_seconds % 60;
+
+        string value = hours + ":" + minutes.ToString("D2") + ":" + seconds.ToString("D2");
+        return value;
     }
 }

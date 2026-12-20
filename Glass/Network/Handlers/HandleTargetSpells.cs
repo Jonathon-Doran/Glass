@@ -185,7 +185,7 @@ public class HandleTargetSpells: OpcodeHandler
                 root.AddChild(entryNode);
 
                 SpellId spellID = (SpellId) _extractor.GetUIntAt(_spellIdSlot);
-                string spellName = SpellCatalog.Instance.LookupSpell(spellID);
+                string spellName = SpellCatalog.Instance.GetSpellName(spellID);
 
                 FieldNodes.AddUIntNode(_extractor, _buffPosSlot, "Buff Position", entryNode, "D");
 

@@ -148,8 +148,8 @@ public class AARepository
         {
             recordCmd.Transaction = tx;
             recordCmd.CommandText = @"
-                SELECT name, description, required_level, cost, seq, spell_id, rank, previous_rank_id,
-                       next_rank_id, total_ranks, points_spent
+                SELECT name, description, required_level, cost, alt_activate, spell_id, rank, previous_rank_id,
+                       next_rank_id, total_ranks, points_spent, cooldown, timer
                 FROM AARecords
                 WHERE id = @id";
             recordCmd.Parameters.AddWithValue("@id", id.Value);
@@ -167,13 +167,15 @@ public class AARepository
             record.Description = recordReader.GetString(1);
             record.RequiredLevel = (uint)recordReader.GetInt64(2);
             record.Cost = (uint)recordReader.GetInt64(3);
-            record.Seq = (uint)recordReader.GetInt64(4);
+            record.AltActivate = (uint)recordReader.GetInt64(4);
             record.SpellId = (SpellId)unchecked((uint)recordReader.GetInt64(5));
             record.Rank = (uint)recordReader.GetInt64(6);
             record.PreviousRankId = (AAId)(uint)recordReader.GetInt64(7);
             record.NextRankId = (AAId)(uint)recordReader.GetInt64(8);
             record.TotalRanks = (uint)recordReader.GetInt64(9);
             record.PointsSpent = (uint)recordReader.GetInt64(10);
+            record.Cooldown = (uint)recordReader.GetInt64(11);
+            record.Timer = (uint)recordReader.GetInt64(12);
         }
 
         using (SqliteCommand effectCmd = conn.CreateCommand())
@@ -222,34 +224,39 @@ public class AARepository
         {
             recordCmd.Transaction = tx;
             recordCmd.CommandText = @"
-                INSERT INTO AARecords (id, name, description, required_level, cost, seq, spell_id, rank,
-                    previous_rank_id, next_rank_id, total_ranks, points_spent)
-                VALUES (@id, @name, @description, @required_level, @cost, @seq, @spell_id, @rank,
-                    @previous_rank_id, @next_rank_id, @total_ranks, @points_spent)
+                INSERT INTO AARecords (id, name, description, required_level, cost, alt_activate, spell_id, rank,
+                    previous_rank_id, next_rank_id, total_ranks, points_spent, cooldown, timer)
+                VALUES (@id, @name, @description, @required_level, @cost, @alt_activate, @spell_id, @rank,
+                    @previous_rank_id, @next_rank_id, @total_ranks, @points_spent, @cooldown, @timer)
                 ON CONFLICT(id) DO UPDATE SET
                     name = excluded.name,
                     description = excluded.description,
                     required_level = excluded.required_level,
                     cost = excluded.cost,
-                    seq = excluded.seq,
+                    alt_activate = excluded.alt_activate,
                     spell_id = excluded.spell_id,
                     rank = excluded.rank,
                     previous_rank_id = excluded.previous_rank_id,
                     next_rank_id = excluded.next_rank_id,
                     total_ranks = excluded.total_ranks,
-                    points_spent = excluded.points_spent";
+                    points_spent = excluded.points_spent,
+                    cooldown = excluded.cooldown,
+                    timer = excluded.timer";
+
             recordCmd.Parameters.AddWithValue("@id", record.Id.Value);
             recordCmd.Parameters.AddWithValue("@name", record.Name);
             recordCmd.Parameters.AddWithValue("@description", record.Description);
             recordCmd.Parameters.AddWithValue("@required_level", record.RequiredLevel);
             recordCmd.Parameters.AddWithValue("@cost", record.Cost);
-            recordCmd.Parameters.AddWithValue("@seq", record.Seq);
+            recordCmd.Parameters.AddWithValue("@alt_activate", record.AltActivate);
             recordCmd.Parameters.AddWithValue("@spell_id", unchecked((int)record.SpellId.Value));
             recordCmd.Parameters.AddWithValue("@rank", record.Rank);
             recordCmd.Parameters.AddWithValue("@previous_rank_id", record.PreviousRankId.Value);
             recordCmd.Parameters.AddWithValue("@next_rank_id", record.NextRankId.Value);
             recordCmd.Parameters.AddWithValue("@total_ranks", record.TotalRanks);
             recordCmd.Parameters.AddWithValue("@points_spent", record.PointsSpent);
+            recordCmd.Parameters.AddWithValue("@cooldown", record.Cooldown);
+            recordCmd.Parameters.AddWithValue("@timer", record.Timer);
             recordCmd.ExecuteNonQuery();
         }
         DebugLog.Write(LogChannel.Database, "AAGateway.WriteRecord: wrote AARecords row for AA " + record.Id +
@@ -474,13 +481,15 @@ public class AARepository
             (first.Description != second.Description) ||
             (first.RequiredLevel != second.RequiredLevel) ||
             (first.Cost != second.Cost) ||
-            (first.Seq != second.Seq) ||
+            (first.AltActivate != second.AltActivate) ||
             (first.SpellId != second.SpellId) ||
             (first.Rank != second.Rank) ||
             (first.PreviousRankId != second.PreviousRankId) ||
             (first.NextRankId != second.NextRankId) ||
             (first.TotalRanks != second.TotalRanks) ||
-            (first.PointsSpent != second.PointsSpent))
+            (first.PointsSpent != second.PointsSpent) ||
+            (first.Cooldown != second.Cooldown) ||
+            (first.Timer != second.Timer))
         {
             DebugLog.Write(LogChannel.Database, "AAGateway.SameValues: AA " + first.Id + " and AA " + second.Id +
                 " differ in the record values.", LogLevel.Trace);

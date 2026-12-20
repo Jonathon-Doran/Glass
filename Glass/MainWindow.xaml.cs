@@ -1055,6 +1055,23 @@ public partial class MainWindow : Window
     }
 
     ///////////////////////////////////////////////////////////////////////////////////////////
+    // MenuItem_AABrowser_Click
+    //
+    // Opens a modeless AA Browser owned by this window.
+    //
+    // sender:  The menu item.
+    // e:       The routed event args.
+    ///////////////////////////////////////////////////////////////////////////////////////////
+    private void MenuItem_AABrowser_Click(object sender, RoutedEventArgs e)
+    {
+        AABrowser browser = new AABrowser();
+        browser.Owner = this;
+        browser.Show();
+        DebugLog.Write(LogChannel.General, "MainWindow.MenuItem_AABrowser_Click: AA Browser opened",
+            LogLevel.Trace);
+    }
+
+    ///////////////////////////////////////////////////////////////////////////////////////////
     // LaunchNamedProfile
     //
     // Launches the named profile.  When no profile is active, loads the profile to read its

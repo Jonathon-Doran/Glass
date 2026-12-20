@@ -190,7 +190,7 @@ public class HandleHeal : OpcodeHandler
             FieldNodes.AddUIntNode(_extractor, _amountHealed_Slot, "Amount Healed", root, "D");
             amountHealed = FieldNodes.AddUIntNode(_extractor, _adjustedHealAmt_Slot, "Adjusted Amount", root, "D");
 
-            string spellName = SpellCatalog.Instance.LookupSpell(spellId);
+            string spellName = SpellCatalog.Instance.GetSpellName(spellId);
             FieldNodes.AddLabeledNode(_extractor, _spellId_Slot, "Spell: " + spellName + " (" +
                 spellId + ", 0x" + spellId.Value.ToString("X4") + ")", root);
 

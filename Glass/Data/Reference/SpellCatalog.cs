@@ -532,7 +532,7 @@ public class SpellCatalog
     // Returns:   The name of the spell, or "unknown"
     ///////////////////////////////////////////////////////////////////////////////////////////////
 
-    public string LookupSpell(SpellId spellId)
+    public string GetSpellName(SpellId spellId)
     {
         string spellName;
         SpellRecord? record;

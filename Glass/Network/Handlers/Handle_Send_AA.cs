@@ -3,6 +3,7 @@
 //
 // Handles OP_Send_AA messages.  
 ///////////////////////////////////////////////////////////////////////////////////////////////
+using Accessibility;
 using Glass.Core;
 using Glass.Core.Logging;
 using Glass.Data.Models;
@@ -26,15 +27,15 @@ public class HandleSend_AA : OpcodeHandler
     private readonly SlotId _Desc_Slot;
     private readonly SlotId _Required_Level_Slot;
     private readonly SlotId _Cost_Slot;
-    private readonly SlotId _Seq_Slot;
+    private readonly SlotId _Alt_Activate_Slot;
     private readonly SlotId _Rank_Slot;
     private readonly SlotId _Spell_ID_Slot;
     private readonly SlotId _Total_Ranks_Slot;
     private readonly SlotId _Previous_ID_Slot;
     private readonly SlotId _Next_ID_Slot;
     private readonly SlotId _Points_Spent_Slot;
-    private readonly SlotId _Unknown_5_Slot;  // possible spell type
-    private readonly SlotId _Unknown_6_Slot;  // possible spell refresh
+    private readonly SlotId _Timer_Slot;
+    private readonly SlotId _Cooldown_Slot; 
 
     // Effect Slots
     private readonly SlotId _SPA_ID_Slot;
@@ -72,15 +73,15 @@ public class HandleSend_AA : OpcodeHandler
         _Desc_Slot = _registry.IndexOfField(_collectionHandle, "Desc_SID");
         _Required_Level_Slot = _registry.IndexOfField(_collectionHandle, "Required_Level");
         _Cost_Slot = _registry.IndexOfField(_collectionHandle, "Cost");
-        _Seq_Slot = _registry.IndexOfField(_collectionHandle, "Seq");
+        _Alt_Activate_Slot = _registry.IndexOfField(_collectionHandle, "Alt_Activate");
         _Rank_Slot = _registry.IndexOfField(_collectionHandle, "Rank");
         _Spell_ID_Slot = _registry.IndexOfField(_collectionHandle, "Spell_ID");
         _Total_Ranks_Slot = _registry.IndexOfField(_collectionHandle, "Total_Ranks");
         _Previous_ID_Slot = _registry.IndexOfField(_collectionHandle, "Previous_ID");
         _Next_ID_Slot = _registry.IndexOfField(_collectionHandle, "Next_ID");
         _Points_Spent_Slot = _registry.IndexOfField(_collectionHandle, "Points_Spent");
-        _Unknown_5_Slot = _registry.IndexOfField(_collectionHandle, "Spell_Type");
-        _Unknown_6_Slot = _registry.IndexOfField(_collectionHandle, "Spell_Refresh");
+        _Timer_Slot = _registry.IndexOfField(_collectionHandle, "Timer_ID");
+        _Cooldown_Slot = _registry.IndexOfField(_collectionHandle, "Cooldown");
 
         CollectionHandle effectsCollection = _registry.GetCollectionHandle(_patchLevel, "AA_Effects");
         _SPA_ID_Slot = _registry.IndexOfField(effectsCollection, "SPA_ID");
@@ -174,7 +175,11 @@ public class HandleSend_AA : OpcodeHandler
             FieldNodes.AddDbStringNode(_extractor, _Lower_Hotkey_Slot, DbStringType.AAName, "Lower Hotkey", root);
             FieldNodes.AddUIntNode(_extractor, _Required_Level_Slot, "Required Level", root, "D");
             FieldNodes.AddIntNode(_extractor, _Spell_ID_Slot, "Spell ID", root, "D");
-            FieldNodes.AddUIntNode(_extractor, _Seq_Slot, "Seq", root, "D");
+            FieldNodes.AddUIntNode(_extractor, _Alt_Activate_Slot, "Alt Activate", root, "D");
+            FieldNodes.AddUIntNode(_extractor, _Timer_Slot, "Timer #", root, "D");
+            uint cooldown = _extractor.GetUIntAt(_Cooldown_Slot);
+            FieldNodes.AddLabeledNode(_extractor, _Cooldown_Slot, "Cooldown: " + AARecord.FormatCooldown(cooldown), root);
+
             FieldNodes.AddUIntNode(_extractor, _Rank_Slot, "Rank", root, "D");
             FieldNodes.AddUIntNode(_extractor, _Total_Ranks_Slot, "Total Ranks", root, "D");
             FieldNodes.AddIntNode(_extractor, _Previous_ID_Slot, "Previous ID", root, "D");
@@ -254,7 +259,9 @@ public class HandleSend_AA : OpcodeHandler
             record.Id = (AAId)_extractor.GetUIntAt(_AA_ID_Slot);
             record.RequiredLevel = _extractor.GetUIntAt(_Required_Level_Slot);
             record.Cost = _extractor.GetUIntAt(_Cost_Slot);
-            record.Seq = _extractor.GetUIntAt(_Seq_Slot);
+            record.AltActivate = _extractor.GetUIntAt(_Alt_Activate_Slot);
+            record.Timer = _extractor.GetUIntAt(_Timer_Slot);
+            record.Cooldown = _extractor.GetUIntAt(_Cooldown_Slot);
             record.Rank = _extractor.GetUIntAt(_Rank_Slot);
             record.TotalRanks = _extractor.GetUIntAt(_Total_Ranks_Slot);
             record.PreviousRankId = (AAId)(uint)_extractor.GetIntAt(_Previous_ID_Slot);

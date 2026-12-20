@@ -167,7 +167,7 @@ public class HandleNewSpellEffect : OpcodeHandler
             SpawnId targetId = (SpawnId)_extractor.GetUIntAt(_targetID_Slot);
             SpellId spellId = (SpellId)_extractor.GetUIntAt(_spellID_Slot);
 
-            spellName = SpellCatalog.Instance.LookupSpell(spellId);
+            spellName = SpellCatalog.Instance.GetSpellName(spellId);
             FieldNodes.AddLabeledNode(_extractor, _spellID_Slot, "Spell: " + spellName + " (" +
                 spellId + ", 0x" + spellId.Value.ToString("X4") + ")", root);
 

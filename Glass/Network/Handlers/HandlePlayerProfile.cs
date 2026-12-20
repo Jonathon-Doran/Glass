@@ -603,7 +603,7 @@ public class HandlePlayerProfile : OpcodeHandler
             if (spellbook[index] != SpellId.None)
             {
                 knownSpellCount++;
-                String spellName = SpellCatalog.Instance.LookupSpell((SpellId) spellbook[index]);
+                String spellName = SpellCatalog.Instance.GetSpellName((SpellId) spellbook[index]);
 
                 string spellEntry = knownSpellCount.ToString() + ":  " + spellName + " (" + spellbook[index].ToString() + ")";
 
@@ -622,7 +622,7 @@ public class HandlePlayerProfile : OpcodeHandler
             if (spellgems[index] != SpellId.None)
             {
                 knownSpellCount++;
-                String spellName = SpellCatalog.Instance.LookupSpell((SpellId) spellgems[index]);
+                String spellName = SpellCatalog.Instance.GetSpellName((SpellId) spellgems[index]);
 
                 string spellEntry = knownSpellCount.ToString() + ":  " + spellName + " (" + spellgems[index].ToString() + ")";
 
@@ -684,7 +684,7 @@ public class HandlePlayerProfile : OpcodeHandler
 
             SpellId spellID = (SpellId)_extractor.GetUIntAt(_buff_spellID_Slot);
 
-            String spellName = SpellCatalog.Instance.LookupSpell(spellID);
+            String spellName = SpellCatalog.Instance.GetSpellName(spellID);
             string spellEntry = spellName + " (" + spellID.ToString() + ", 0x" + spellID.Value.ToString("X4") + ")";
 
             buffNode.Text = index.ToString() + ": " + spellEntry;
