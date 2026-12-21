@@ -5,8 +5,9 @@ namespace Glass.Data.Models;
 ///////////////////////////////////////////////////////////////////////////////////////////////
 // LoginStage
 //
-// The stages a client passes through from startup to being in the world, in order.  The
-// values are the stage numbers stored in the database.  None means no stage is recognized.
+// The stages a client passes through from startup to being in the world, in order, followed
+// by the dialogs that can appear over the Password stage.  The values are the stage numbers
+// stored in the database.  None means no stage is recognized.
 ///////////////////////////////////////////////////////////////////////////////////////////////
 public enum LoginStage : uint
 {
@@ -18,9 +19,10 @@ public enum LoginStage : uint
     ServerSelect = 5,
     Loading = 6,            // loading screen with the progress bar
     CharacterSelect = 7,
-    InWorld = 8
+    InWorld = 8,
+    InvalidPassword = 9,    // dialog reporting that the user name or password was not valid
+    FailedAttempts = 10     // dialog reporting failed login attempts since the last login
 }
-
 ///////////////////////////////////////////////////////////////////////////////////////////////
 // LoginAnchor
 //
@@ -74,7 +76,9 @@ public static class LoginStageExtensions
         { LoginStage.ServerSelect, "Server select" },
         { LoginStage.Loading, "Loading" },
         { LoginStage.CharacterSelect, "Character select" },
-        { LoginStage.InWorld, "In world" }
+        { LoginStage.InWorld, "In world" },
+        { LoginStage.InvalidPassword, "Invalid password" },
+        { LoginStage.FailedAttempts, "Failed attempts notice" }
     };
 
     ///////////////////////////////////////////////////////////////////////////////////////////

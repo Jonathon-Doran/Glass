@@ -623,6 +623,10 @@ public class Database
         {
             ApplyMigration(conn, 88, Migration_088);
         }
+        if (version < 89)
+        {
+            ApplyMigration(conn, 89, Migration_089);
+        }
     }
 
     private int GetSchemaVersion()
@@ -2315,6 +2319,31 @@ public class Database
             (7, 1, 58, 1318, 41, 42, 49, 14),       -- Enter World button face, left of the text
             (7, 1, 64, 1438, 41, 42, 49, 14);       -- Quit button face, left of the text
         UPDATE LoginStageMarkers SET x = 126, y = 1315 WHERE stage = 7;                         -- Enter World, measured from the client area
+    ";
+
+    private const string Migration_089 = @"
+        UPDATE LoginStageMarkers SET kind = 1 WHERE stage = 7;                                  -- Character select takes Enter, not a click
+
+        INSERT INTO LoginStageProbes (stage, anchor, x, y, red, green, blue, tolerance) VALUES
+            (9,  0, -100, -110, 255, 243, 198, 25),     -- dialog border, top edge
+            (9,  0, -100,  109, 211, 206, 159, 25),     -- dialog border, bottom edge
+            (9,  0, -190,  -60, 123, 113,  90, 20),     -- dialog border, left edge
+            (9,  0,  188,  -60, 255, 247, 198, 25),     -- dialog border, right edge
+            (9,  0,  -97,  -30, 255, 255, 255, 40),     -- text, third line
+            (9,  0, -100,    4, 255, 255, 255, 40),     -- text, fifth line
+            (9,  0,   24,   38, 255, 255, 255, 40),     -- text, seventh line
+            (9,  0,  144,  -45,  33,  44,  66, 12),     -- scroll bar thumb
+            (10, 0, -100, -110, 255, 243, 198, 25),     -- dialog border, top edge
+            (10, 0, -100,  109, 211, 206, 159, 25),     -- dialog border, bottom edge
+            (10, 0, -190,  -60, 123, 113,  90, 20),     -- dialog border, left edge
+            (10, 0,  188,  -60, 255, 247, 198, 25),     -- dialog border, right edge
+            (10, 0,  -97,  -30,   0,   0,   0, 10),     -- no text on the third line
+            (10, 0, -100,    4,   0,   0,   0, 10),     -- no text on the fifth line
+            (10, 0,   24,   38,   0,   0,   0, 10),     -- no text on the seventh line
+            (10, 0,  144,  -45,   0,   0,   0, 10);     -- no scroll bar thumb
+
+        INSERT INTO LoginStageMarkers (stage, kind, anchor, x, y, name) VALUES
+            (10, 0, 0, 3, 82, 'Failed Attempts OK');
     ";
 
     //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
