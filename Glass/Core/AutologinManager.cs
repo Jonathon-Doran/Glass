@@ -112,7 +112,7 @@ public class AutologinManager
             + stage.ToDisplayString() + " (" + (uint)stage + ").", defaultLoglevel);
 
         GlassContext.SignalBus.Publish(new SignalLoginStageChanged(sessionName, stage));
-        ScheduleStageClicks(sessionName, stage);
+        ScheduleStageActions(sessionName, stage);
 
         if (sessionName == GlassContext.FocusTracker.ActiveSession)
         {
@@ -930,20 +930,21 @@ public class AutologinManager
     }
 
     ///////////////////////////////////////////////////////////////////////////////////////////
-    // ScheduleStageClicks
+    // ScheduleStageActions
     //
     // Waits a randomized human delay, then clicks the Click markers of a login stage on a
-    // session.  Nothing is scheduled when the autologin mode does not cover the session.  An
-    // exception raised while clicking is logged.
+    // session and sends the keys the stage needs.  A stage is acted on once per watch.
+    // Nothing is scheduled when the autologin mode does not cover the session, or when the
+    // stage was already acted on in this watch.  An exception raised while acting is logged.
     //
-    // sessionName:  The Inner Space session to click on.
+    // sessionName:  The Inner Space session to act on.
     // stage:        The stage the session has just entered.
     ///////////////////////////////////////////////////////////////////////////////////////////
-    private async void ScheduleStageClicks(string sessionName, LoginStage stage)
+    private async void ScheduleStageActions(string sessionName, LoginStage stage)
     {
         if (!IsDriven(sessionName))
         {
-            DebugLog.Write(LogChannel.Sessions, "AutologinManager.ScheduleStageClicks: mode " + Mode
+            DebugLog.Write(LogChannel.Sessions, "AutologinManager.ScheduleStageActions: mode " + Mode
                 + " does not cover " + sessionName + ", nothing scheduled for stage " + stage.ToDisplayString()
                 + " (" + (uint)stage + ").", defaultLoglevel);
             return;
@@ -951,7 +952,7 @@ public class AutologinManager
 
         uint baseMs = Glass.Properties.Settings.Default.AutologinPressDelayBaseMs;
         uint delayMs = HumanTiming.Delay(baseMs);
-        DebugLog.Write(LogChannel.Sessions, "AutologinManager.ScheduleStageClicks: " + sessionName + " stage "
+        DebugLog.Write(LogChannel.Sessions, "AutologinManager.ScheduleStageActions: " + sessionName + " stage "
             + stage.ToDisplayString() + " (" + (uint)stage + ") clicks scheduled in " + delayMs + " ms.",
             defaultLoglevel);
 
@@ -969,13 +970,13 @@ public class AutologinManager
 
         if (firstTime == false)
         {
-            DebugLog.Write(LogChannel.Sessions, "AutologinManager.ScheduleStageClicks: " + sessionName
+            DebugLog.Write(LogChannel.Sessions, "AutologinManager.ScheduleStageActions: " + sessionName
                 + " was already driven through stage " + stage + " in this watch, nothing scheduled.",
                 LogLevel.Warn);
             return;
         }
 
-        DebugLog.Write(LogChannel.Sessions, "AutologinManager.ScheduleStageClicks: " + sessionName
+        DebugLog.Write(LogChannel.Sessions, "AutologinManager.ScheduleStageActions: " + sessionName
             + " recorded stage " + stage + " as driven for this watch.", defaultLoglevel);
 
         await Task.Delay((int)delayMs);
@@ -990,7 +991,7 @@ public class AutologinManager
         }
         catch (Exception ex)
         {
-            DebugLog.Write(LogChannel.Sessions, "AutologinManager.ScheduleStageClicks: clicking for " + sessionName
+            DebugLog.Write(LogChannel.Sessions, "AutologinManager.ScheduleStageActions: clicking for " + sessionName
                 + " in stage " + stage.ToDisplayString() + " (" + (uint)stage + ") failed: " + ex.Message,
                 LogLevel.Error);
         }
