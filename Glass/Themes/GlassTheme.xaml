@@ -145,7 +145,21 @@
     <sys:Double x:Key="GlassLoginMarkerSize">40</sys:Double>
     <SolidColorBrush x:Key="GlassLoginClickMarkerBrush" Color="{StaticResource GlassGoldMidColor}"/>
     <SolidColorBrush x:Key="GlassLoginKeyMarkerBrush" Color="{StaticResource GlassCyanMidColor}"/>
-    
+
+    <!-- Strip buttons.  Sizes are in WPF units.  The frame margin is the space inside the button left for the glow.
+         The fill inset is the distance from the outer edge of the core line to the fill, which leaves a dark gap
+         inside the core line.  A fill at or above the dark label luminance (0 is black, 1 is white) gets the dark
+         label; a darker fill gets the light label. -->
+    <sys:Double x:Key="GlassStripButtonSize">88</sys:Double>
+    <Thickness x:Key="GlassStripButtonMargin">4</Thickness>
+    <Thickness x:Key="GlassStripButtonFrameMargin">4</Thickness>
+    <Thickness x:Key="GlassStripButtonFillInset">6</Thickness>
+    <sys:Double x:Key="GlassStripButtonFontSize">16</sys:Double>
+    <FontWeight x:Key="GlassStripButtonFontWeight">SemiBold</FontWeight>
+    <FontFamily x:Key="GlassStripButtonFontFamily">pack://application:,,,/Fonts/#Orbitron</FontFamily>
+    <sys:Double x:Key="GlassStripButtonDarkLabelLuminance">0.5</sys:Double>
+
+
     <!-- Shared scroll.  Content that does not fit scrolls vertically, and a vertical touch drag pans it. -->
     <Style x:Key="GlassScrollStyle" TargetType="{x:Type ScrollViewer}">
         <Setter Property="PanningMode" Value="VerticalOnly"/>

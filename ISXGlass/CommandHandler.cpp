@@ -5,23 +5,78 @@
 
 #include <sstream>
 
-// Parse a string into up to 4 tokens separated by spaces.
-// Returns the number of tokens found.
+//////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+// ParseTokens
+//
+// Splits a string into tokens separated by spaces.  The last slot receives the rest of the string
+// unsplit and unchanged.  In any earlier slot, a token that starts with a quote runs to its closing
+// quote, may contain spaces, and is stored without the quotes; inside it, two quotes in a row are
+// one literal quote.  A closing quote must be followed by a space or the end of the string.  A token
+// that starts with a quote and has no such closing quote is split on spaces like any other token.
+//
+// input:      The string to split
+// tokens:     Receives the tokens; must hold at least maxTokens entries
+// maxTokens:  The largest number of tokens to produce
+//
+// Returns:    The number of tokens stored
+//////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 static int ParseTokens(const std::string& input, std::string* tokens, int maxTokens)
 {
     int count = 0;
     size_t pos = 0;
     while ((count < maxTokens) && (pos < input.size()))
     {
-        size_t next = input.find(' ', pos);
-        if (next == std::string::npos)
-        {
-            tokens[count++] = input.substr(pos);
-            break;
-        }
         if (count == (maxTokens - 1))
         {
             // Last slot gets the remainder unsplit
+            tokens[count++] = input.substr(pos);
+            break;
+        }
+
+        if (input[pos] == '"')
+        {
+            std::string quoted;
+            size_t index = pos + 1;
+            bool closed = false;
+            while (index < input.size())
+            {
+                if (input[index] != '"')
+                {
+                    quoted += input[index];
+                    index++;
+                    continue;
+                }
+
+                if (((index + 1) < input.size()) && (input[index + 1] == '"'))
+                {
+                    quoted += '"';
+                    index += 2;
+                    continue;
+                }
+
+                closed = true;
+                index++;
+                break;
+            }
+
+            if (closed == false)
+            {
+                Logger::Instance().Write("ParseTokens: token %d has no closing quote, took the rest of the string.",
+                    count);
+            }
+
+            tokens[count++] = quoted;
+            pos = index;
+            if ((pos < input.size()) && (input[pos] == ' '))
+            {
+                pos++;
+            }
+            continue;
+        }
+
+        size_t next = input.find(' ', pos);
+        if (next == std::string::npos)
+        {
             tokens[count++] = input.substr(pos);
             break;
         }
@@ -590,6 +645,134 @@ static void HandleCmdExecute(const std::string& args)
 }
 
 //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+// HandleMouse
+//
+// Runs one method of the Inner Space Mouse object in one session.  The method name and its arguments are passed
+// through as given.
+// Protocol: mouse <sessionName> <method> [arguments separated by spaces]
+//////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+static void HandleMouse(const std::string& args)
+{
+    std::string tokens[3];
+    int count = ParseTokens(args, tokens, 3);
+    if (count < 2)
+    {
+        Logger::Instance().Write("HandleMouse: requires sessionName and method, received '%s'.", args.c_str());
+        return;
+    }
+
+    std::string methodArguments = (count == 3) ? tokens[2] : "";
+    for (size_t index = 0; index < methodArguments.size(); index++)
+    {
+        if (methodArguments[index] == ' ')
+        {
+            methodArguments[index] = ',';
+        }
+    }
+
+    std::string command = "relay " + tokens[0] + " \"Mouse:" + tokens[1];
+    if (!methodArguments.empty())
+    {
+        command += "[" + methodArguments + "]";
+    }
+    command += "\"";
+
+    g_KeyManager.EnqueueISCommand(tokens[0], command);
+}
+
+//////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+// HandleKey
+//
+// Presses, holds, or releases one key in one session.  Keys may be named (i.e. "Enter") and these are substituted.
+// Protocol: key <sessionName> <action> <keyName>
+//
+// action:  press, hold, or release
+//////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+static void HandleKey(const std::string& args)
+{
+    std::string tokens[3];
+    if (ParseTokens(args, tokens, 3) < 3)
+    {
+        Logger::Instance().Write("HandleKey: requires sessionName, action, and keyName, received '%s'.", args.c_str());
+        return;
+    }
+
+    std::string command = "relay " + tokens[0] + " \"press ";
+    if (tokens[1] == "hold")
+    {
+        command += "-hold ";
+    }
+    else if (tokens[1] == "release")
+    {
+        command += "-release ";
+    }
+    else if (tokens[1] != "press")
+    {
+        Logger::Instance().Write("HandleKey: unknown action '%s', expected press, hold, or release.",
+            tokens[1].c_str());
+        return;
+    }
+    command += tokens[2] + "\"";
+
+    g_KeyManager.EnqueueISCommand(tokens[0], command);
+}
+
+//////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+// HandleType
+//
+// Types text into one session.  The text is not logged.  Text that contains spaces is sent in
+// quotes.  An optional third token is the base delay after each character, in milliseconds;
+// nothing is typed when it is not a number.
+// Note that key names are not substituted here.
+//
+// Protocol: type <sessionName> <text> [delayBaseMs]
+//
+// args:  The command arguments that follow the verb
+//////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+static void HandleType(const std::string& args)
+{
+    std::string tokens[3];
+    int count = ParseTokens(args, tokens, 3);
+    if (count < 2)
+    {
+        Logger::Instance().Write("HandleType: requires sessionName and text.");
+        return;
+    }
+
+    unsigned int delayBaseMs = KeyManager::DefaultTypingDelayBaseMs;
+    if (count == 3)
+    {
+        static const char* whitespace = " \t\r\n";
+        size_t first = tokens[2].find_first_not_of(whitespace);
+        size_t last = tokens[2].find_last_not_of(whitespace);
+        if (first != std::string::npos)
+        {
+            unsigned int givenDelayMs = 0;
+            for (size_t index = first; index <= last; index++)
+            {
+                char character = tokens[2][index];
+                if (character < '0' || character > '9')
+                {
+                    Logger::Instance().Write(
+                        "HandleType: delay '%s' for session=%s is not a number, nothing typed.",
+                        tokens[2].c_str(), tokens[0].c_str());
+                    return;
+                }
+
+                givenDelayMs = (givenDelayMs * 10) + (unsigned int)(character - '0');
+            }
+
+            delayBaseMs = givenDelayMs;
+        }
+    }
+
+    Logger::Instance().Write("HandleType: session=%s tokens=%d characters=%zu delayBaseMs=%u.",
+        tokens[0].c_str(), count, tokens[1].size(), delayBaseMs);
+
+    g_KeyManager.TypeText(tokens[0], tokens[1], delayBaseMs);
+}
+
+//////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 // HandleCommand
 //
 // Dispatches a single command received from Glass.exe.
@@ -599,8 +782,6 @@ static void HandleCmdExecute(const std::string& args)
 
 void HandleCommand(const std::string& cmd)
 {
-    Logger::Instance().Write("HandleCommand: %s", cmd.c_str());
-
     size_t spacePos = cmd.find(' ');
     std::string verb = (spacePos != std::string::npos) ? cmd.substr(0, spacePos) : cmd;
     std::string args = (spacePos != std::string::npos) ? cmd.substr(spacePos + 1) : "";
@@ -664,6 +845,18 @@ void HandleCommand(const std::string& cmd)
     else if (verb == "relay_group")
     {
         HandleRelayGroup(args);
+    }
+    else if (verb == "mouse")
+    {
+        HandleMouse(args);
+    }
+    else if (verb == "key")
+    {
+        HandleKey(args);
+    }
+    else if (verb == "type")
+    {
+        HandleType(args);
     }
     else
     {

@@ -1,6 +1,8 @@
 ﻿using Glass.Controls;
 using Glass.Core;
 using Glass.Core.Logging;
+using Glass.Core.Signals;
+using Glass.Data.Models;
 using Glass.Input;
 using System.Runtime.InteropServices;
 using System.Windows;
@@ -84,6 +86,8 @@ public partial class BarMonitorWindow : Window
         _diagnosticsDisplay = new DiagnosticsDisplay(TileArea);
         _clockDisplay = new ClockDisplay(ClockGrid);
         _healingDisplay = new HealingDisplay(TileArea);
+        ShowAutologinMode(GlassContext.AutologinManager.Mode);
+        GlassContext.SignalBus.Subscribe<SignalUcsKeepaliveChanged>(OnUcsKeepaliveChanged);
 
         // Temporary: a text tile with styled spans, aligned fixed text, a replaced line, a removed line and enough
         // lines to scroll, removed when real tiles exist.
@@ -275,28 +279,79 @@ public partial class BarMonitorWindow : Window
     }
 
     //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-    // LoginMarkersButton_Click
+    // AutologinButton_Click
     //
-    // Turns the login markers on when they are off, and off when they are on.
+    // Advances the autologin mode one step and fills the button for the new mode.
     //
     // sender:  The Login button.
     // e:       Event data, unused.
     //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-    private void LoginMarkersButton_Click(object sender, RoutedEventArgs e)
+    private void AutologinButton_Click(object sender, RoutedEventArgs e)
     {
-        bool shown = GlassContext.AutologinManager.ToggleMarkers();
-        if (shown)
+        AutologinMode mode = GlassContext.AutologinManager.CycleMode();
+        ShowAutologinMode(mode);
+
+        DebugLog.Write(LogChannel.UI, "BarMonitorWindow.AutologinButton_Click: Login button pressed, mode is now "
+            + mode + ".", defaultLoglevel);
+    }
+
+    //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+    // ShowAutologinMode
+    //
+    // Fills the Login button for an autologin mode: Green for All, Cyan for Current, and no fill for Off.
+    //
+    // mode:  The autologin mode to show.
+    //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+    private void ShowAutologinMode(AutologinMode mode)
+    {
+        switch (mode)
         {
-            LoginMarkersButton.Background = (Brush)FindResource("GlassGoldMidBrush");
-            LoginMarkersButton.Foreground = (Brush)FindResource("GlassPanelBrush");
+            case AutologinMode.All:
+                {
+                    AutologinButton.Fill = FrameScheme.Green;
+                    break;
+                }
+            case AutologinMode.Current:
+                {
+                    AutologinButton.Fill = FrameScheme.Cyan;
+                    break;
+                }
+            default:
+                {
+                    AutologinButton.Fill = null;
+                    break;
+                }
         }
-        else
+
+        DebugLog.Write(LogChannel.UI, "BarMonitorWindow.ShowAutologinMode: Login button shows mode " + mode + ".",
+            defaultLoglevel);
+    }
+
+    //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+    // OnUcsKeepaliveChanged
+    //
+    // Handles SignalUcsKeepaliveChanged.  Queues an update of the UCS button to the UI thread: a Green fill when the
+    // keepalive is running, no fill when it is stopped.
+    //
+    // signal:  The signal carrying the new keepalive state.
+    //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+    private void OnUcsKeepaliveChanged(SignalUcsKeepaliveChanged signal)
+    {
+        bool running = signal.Running;
+        DebugLog.Write(LogChannel.UI, "BarMonitorWindow.OnUcsKeepaliveChanged: running=" + running
+            + ", queueing the UCS button update.", defaultLoglevel);
+
+        Dispatcher.BeginInvoke(new Action(() =>
         {
-            LoginMarkersButton.ClearValue(BackgroundProperty);
-            LoginMarkersButton.ClearValue(ForegroundProperty);
-        }
-        DebugLog.Write(LogChannel.UI, "BarMonitorWindow.LoginMarkersButton_Click: Login button pressed, markers "
-            + (shown ? "on." : "off."), defaultLoglevel);
+            if (running)
+            {
+                KeepaliveButton.Fill = FrameScheme.Green;
+            }
+            else
+            {
+                KeepaliveButton.Fill = null;
+            }
+        }));
     }
 
     //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -330,6 +385,7 @@ public partial class BarMonitorWindow : Window
         _diagnosticsDisplay.Close();
         _healingDisplay.Close();
         _clockDisplay.Close();
+        GlassContext.SignalBus.Unsubscribe<SignalUcsKeepaliveChanged>(OnUcsKeepaliveChanged);
         DebugLog.Write(LogChannel.UI, "BarMonitorWindow.OnClosed: keyboard OSD host, diagnostics display, healing "
             + "display and clock closed.", defaultLoglevel);
         base.OnClosed(e);

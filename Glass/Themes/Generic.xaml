@@ -360,5 +360,51 @@
             </Setter.Value>
         </Setter>
     </Style>
+    <Style TargetType="{x:Type controls:StripButton}">
+        <Setter Property="Width" Value="{StaticResource GlassStripButtonSize}"/>
+        <Setter Property="Height" Value="{StaticResource GlassStripButtonSize}"/>
+        <Setter Property="Margin" Value="{StaticResource GlassStripButtonMargin}"/>
+        <Setter Property="FontFamily" Value="{StaticResource GlassStripButtonFontFamily}"/>
+        <Setter Property="FontSize" Value="{StaticResource GlassStripButtonFontSize}"/>
+        <Setter Property="FontWeight" Value="{StaticResource GlassStripButtonFontWeight}"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="{x:Type controls:StripButton}">
+                    <!-- The transparent background makes the whole button take touch and mouse input, including the
+                         dark gap and an empty fill. -->
+                    <Grid Background="Transparent">
+                        <Grid Margin="{StaticResource GlassStripButtonFrameMargin}">
+                            <!-- Frame layers, bottom to top.  Colors, and the centering of the wider layers on the
+                                 core line, are set in code. -->
+                            <Border x:Name="PART_Outer"
+                                    BorderThickness="{StaticResource GlassFrameOuterThickness}"
+                                    Opacity="{StaticResource GlassFrameOuterOpacity}">
+                                <Border.Effect>
+                                    <BlurEffect Radius="{StaticResource GlassFrameOuterBlurRadius}" RenderingBias="Quality"/>
+                                </Border.Effect>
+                            </Border>
+                            <Border x:Name="PART_Mid"
+                                    BorderThickness="{StaticResource GlassFrameMidThickness}"
+                                    Opacity="{StaticResource GlassFrameMidOpacity}">
+                                <Border.Effect>
+                                    <BlurEffect Radius="{StaticResource GlassFrameMidBlurRadius}" RenderingBias="Quality"/>
+                                </Border.Effect>
+                            </Border>
+                            <Border x:Name="PART_Core"
+                                    BorderThickness="{StaticResource GlassFrameCoreThickness}"
+                                    CornerRadius="{StaticResource GlassFrameCornerRadius}"/>
+
+                            <!-- Fill and label, above the frame so they are not blurred.  The fill color is set in
+                                 code. -->
+                            <Border x:Name="PART_Fill"
+                                    Margin="{StaticResource GlassStripButtonFillInset}"
+                                    CornerRadius="{StaticResource GlassFrameCornerRadius}"/>
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Grid>
+                    </Grid>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
 </ResourceDictionary>
 

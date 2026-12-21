@@ -17,5 +17,14 @@
     <Setting Name="BarMonitorPnpId" Type="System.String" Scope="User">
       <Value Profile="(Default)">RTD0000</Value>
     </Setting>
+    <Setting Name="AutologinPressDelayBaseMs" Type="System.UInt32" Scope="User">
+      <Value Profile="(Default)">1500</Value>
+    </Setting>
+    <Setting Name="AutologinParkDelayBaseMs" Type="System.UInt32" Scope="User">
+      <Value Profile="(Default)">150</Value>
+    </Setting>
+    <Setting Name="AutologinTypeDelayBaseMs" Type="System.UInt32" Scope="User">
+      <Value Profile="(Default)">150</Value>
+    </Setting>
   </Settings>
 </SettingsFile>

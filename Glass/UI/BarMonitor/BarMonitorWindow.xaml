@@ -12,48 +12,6 @@
         Background="{StaticResource GlassPanelBrush}"
         SourceInitialized="Window_SourceInitialized">
 
-    <Window.Resources>
-        <Style x:Key="StripButtonStyle" TargetType="Button">
-            <Setter Property="Width" Value="88"/>
-            <Setter Property="Height" Value="88"/>
-            <Setter Property="Margin" Value="4"/>
-            <Setter Property="FontSize" Value="18"/>
-            <Setter Property="Foreground" Value="{StaticResource GlassGreenMidBrush}"/>
-            <Setter Property="Background" Value="{StaticResource GlassPanelBrush}"/>
-            <Setter Property="BorderBrush" Value="{StaticResource GlassGreenMidBrush}"/>
-            <Setter Property="BorderThickness" Value="{StaticResource GlassBorderThickness}"/>
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="Button">
-                        <Border x:Name="ButtonBorder"
-                                Background="{TemplateBinding Background}"
-                                BorderBrush="{TemplateBinding BorderBrush}"
-                                BorderThickness="{TemplateBinding BorderThickness}"
-                                CornerRadius="3">
-                            <Border.Effect>
-                                <DropShadowEffect Color="{StaticResource GlassGreenMidColor}"
-                                                  BlurRadius="{StaticResource GlassGlowRadius}"
-                                                  Opacity="{StaticResource GlassGlowOpacity}"
-                                                  ShadowDepth="0"
-                                                  RenderingBias="Quality"/>
-                            </Border.Effect>
-                            <ContentPresenter x:Name="ButtonContent"
-                                              HorizontalAlignment="Center"
-                                              VerticalAlignment="Center"
-                                              TextElement.Foreground="{TemplateBinding Foreground}"/>
-                        </Border>
-                        <ControlTemplate.Triggers>
-                            <Trigger Property="IsPressed" Value="True">
-                                <Setter TargetName="ButtonBorder" Property="Background" Value="{StaticResource GlassGoldMidBrush}"/>
-                                <Setter TargetName="ButtonContent" Property="TextElement.Foreground" Value="{StaticResource GlassPanelBrush}"/>
-                            </Trigger>
-                        </ControlTemplate.Triggers>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-        </Style>
-    </Window.Resources>
-
     <Grid x:Name="RootGrid">
         <Grid.ColumnDefinitions>
             <ColumnDefinition Width="96"/>
@@ -67,20 +25,16 @@
         <StackPanel x:Name="ControlStrip" Grid.Column="0" Grid.Row="0" Grid.RowSpan="2" Orientation="Vertical">
             <controls:StripButton x:Name="KeepaliveButton"
                                   Content="UCS"
-                                  Style="{StaticResource StripButtonStyle}"
                                   Click="KeepaliveButton_Click"/>
             <controls:StripButton x:Name="DiagnosticsButton"
                                   Content="Diag"
-                                  Style="{StaticResource StripButtonStyle}"
                                   Click="DiagnosticsButton_Click"/>
             <controls:StripButton x:Name="HealingButton"
                                   Content="Heal"
-                                  Style="{StaticResource StripButtonStyle}"
                                   Click="HealingButton_Click"/>
-            <controls:StripButton x:Name="LoginMarkersButton"
+            <controls:StripButton x:Name="AutologinButton"
                                   Content="Login"
-                                  Style="{StaticResource StripButtonStyle}"
-                                  Click="LoginMarkersButton_Click"/>
+                                  Click="AutologinButton_Click"/>
         </StackPanel>
 
         <Border x:Name="LightBar" Grid.Column="1" Grid.Row="0"

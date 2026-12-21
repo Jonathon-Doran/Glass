@@ -1,6 +1,8 @@
 ﻿using Glass.Core.Logging;
 using Glass.Data.Models;
 using Microsoft.Data.Sqlite;
+using System.Security.Cryptography;
+using System.Text;
 
 namespace Glass.Data.Repositories;
 
@@ -110,5 +112,107 @@ public class AccountGateway
         DebugLog.Write(LogChannel.Database, "AccountGateway.GetAllAccounts: read " + accounts.Count
             + " accounts.", LogLevel.Trace);
         return accounts;
+    }
+
+    //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+    // StorePassword
+    //
+    // Writes an account's password to the Accounts table, encrypted by Windows DPAPI for the current Windows user.
+    // An empty password clears the stored one.
+    //
+    // accountId:  The account whose password is stored.
+    // password:   The password in plain text, or an empty string to clear it.
+    //
+    // Returns true when the account's row was updated, false when the table has no row with that id.
+    //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+    public bool StorePassword(AccountId accountId, string password)
+    {
+        object storedValue = DBNull.Value;
+        uint protectedLength = 0;
+        if (password.Length > 0)
+        {
+            byte[] protectedBytes = ProtectedData.Protect(Encoding.UTF8.GetBytes(password), null,
+                DataProtectionScope.CurrentUser);
+            storedValue = protectedBytes;
+            protectedLength = (uint)protectedBytes.Length;
+        }
+
+        using SqliteConnection conn = Database.Instance.Connect();
+        conn.Open();
+
+        using SqliteCommand cmd = conn.CreateCommand();
+        cmd.CommandText = "UPDATE Accounts SET protected_password = @protectedPassword WHERE account_id = @accountId";
+        cmd.Parameters.AddWithValue("@protectedPassword", storedValue);
+        cmd.Parameters.AddWithValue("@accountId", accountId.Value);
+        int updated = cmd.ExecuteNonQuery();
+
+        if (updated != 1)
+        {
+            DebugLog.Write(LogChannel.Database, "AccountGateway.StorePassword: accountId=" + accountId
+                + " has no row, password not stored.", LogLevel.Warn);
+            return false;
+        }
+
+        if (protectedLength == 0)
+        {
+            DebugLog.Write(LogChannel.Database, "AccountGateway.StorePassword: accountId=" + accountId
+                + " password cleared.", LogLevel.Trace);
+            return true;
+        }
+
+        DebugLog.Write(LogChannel.Database, "AccountGateway.StorePassword: accountId=" + accountId
+            + " password stored, " + protectedLength + " bytes after encryption.", LogLevel.Trace);
+        return true;
+    }
+
+    //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+    // GetPassword
+    //
+    // Reads an account's password from the Accounts table and decrypts it with Windows DPAPI.
+    //
+    // accountId:  The account whose password is read.
+    //
+    // Returns the password in plain text, or null when the account has no row, has no password stored, or the stored
+    // password cannot be decrypted by the current Windows user on this machine.
+    //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+    public string? GetPassword(AccountId accountId)
+    {
+        using SqliteConnection conn = Database.Instance.Connect();
+        conn.Open();
+
+        using SqliteCommand cmd = conn.CreateCommand();
+        cmd.CommandText = "SELECT protected_password FROM Accounts WHERE account_id = @accountId";
+        cmd.Parameters.AddWithValue("@accountId", accountId.Value);
+
+        object? result = cmd.ExecuteScalar();
+        if (result == null)
+        {
+            DebugLog.Write(LogChannel.Database, "AccountGateway.GetPassword: accountId=" + accountId
+                + " has no row.", LogLevel.Warn);
+            return null;
+        }
+
+        byte[]? protectedBytes = result as byte[];
+        if (protectedBytes == null)
+        {
+            DebugLog.Write(LogChannel.Database, "AccountGateway.GetPassword: accountId=" + accountId
+                + " has no password stored.", LogLevel.Trace);
+            return null;
+        }
+
+        try
+        {
+            byte[] plainBytes = ProtectedData.Unprotect(protectedBytes, null, DataProtectionScope.CurrentUser);
+            DebugLog.Write(LogChannel.Database, "AccountGateway.GetPassword: accountId=" + accountId
+                + " password read, " + protectedBytes.Length + " bytes before decryption.", LogLevel.Trace);
+            return Encoding.UTF8.GetString(plainBytes);
+        }
+        catch (CryptographicException ex)
+        {
+            DebugLog.Write(LogChannel.Database, "AccountGateway.GetPassword: accountId=" + accountId
+                + " password cannot be decrypted by this Windows user on this machine: " + ex.Message,
+                LogLevel.Error);
+            return null;
+        }
     }
 }

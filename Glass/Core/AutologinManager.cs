@@ -1,4 +1,5 @@
-﻿using Glass.Core.Logging;
+﻿using Glass.Core.Input;
+using Glass.Core.Logging;
 using Glass.Core.Signals;
 using Glass.Data.Models;
 using Glass.Data.Repositories;
@@ -22,10 +23,18 @@ public class AutologinManager
     private const LogLevel defaultLoglevel = LogLevel.Trace;
 
     private readonly List<LoginStageProbe> _probes = new List<LoginStageProbe>();       // sent to GlassVideo for each watched session
+
     private readonly List<LoginStageMarker> _markers = new List<LoginStageMarker>();    // read from the database when markers are turned on
+    private readonly object _markerLock = new object();                                 // held while _markers is reloaded or read for a click
     private bool _markersEnabled = false;                                               // true while markers are drawn for the active client
+                                                                                        // The login stages already acted on during the current watch, keyed by session name.
+    private readonly Dictionary<string, HashSet<LoginStage>> _drivenStages =
+        new Dictionary<string, HashSet<LoginStage>>();
+
     private readonly Dictionary<RegionOverlayWindow, LoginStageMarker> _markerWindows =
          new Dictionary<RegionOverlayWindow, LoginStageMarker>();                        // open marker windows and the marker each one shows
+                                                                                         // Which clients autologin acts on.  Off each time Glass starts.
+    public AutologinMode Mode { get; private set; } = AutologinMode.All;
 
     // A point in a window's client area or on the screen, in physical pixels
     [StructLayout(LayoutKind.Sequential)]
@@ -103,6 +112,7 @@ public class AutologinManager
             + stage.ToDisplayString() + " (" + (uint)stage + ").", defaultLoglevel);
 
         GlassContext.SignalBus.Publish(new SignalLoginStageChanged(sessionName, stage));
+        ScheduleStageClicks(sessionName, stage);
 
         if (sessionName == GlassContext.FocusTracker.ActiveSession)
         {
@@ -124,12 +134,28 @@ public class AutologinManager
     {
         AutologinGateway.Instance.LoadProbes(_probes);
 
+        uint markerCount = 0;
+        lock (_markerLock)
+        {
+            markerCount = AutologinGateway.Instance.LoadMarkers(_markers);
+        }
+        DebugLog.Write(LogChannel.Sessions, "AutologinManager.StartWatching: read " + markerCount + " markers for "
+            + sessionName + ".", defaultLoglevel);
+
         if (_probes.Count == 0)
         {
             DebugLog.Write(LogChannel.Sessions, "AutologinManager.StartWatching: no probes are loaded, "
                 + sessionName + " is not watched.", LogLevel.Warn);
             return;
         }
+
+        lock (_drivenStages)
+        {
+            _drivenStages.Remove(sessionName);
+        }
+
+        DebugLog.Write(LogChannel.Sessions, "AutologinManager.StartWatching: cleared the driven stages of "
+            + sessionName + ".", defaultLoglevel);
 
         SetStage(sessionName, LoginStage.None);
 
@@ -307,6 +333,35 @@ public class AutologinManager
     }
 
     ///////////////////////////////////////////////////////////////////////////////////////////
+    // FindMarkerPoint
+    //
+    // Computes where a marker's point is on the screen, in physical pixels.
+    //
+    // marker:        The marker to locate.
+    // clientLeft:    Screen x of the left edge of the client area, in physical pixels.
+    // clientTop:     Screen y of the top edge of the client area, in physical pixels.
+    // clientWidth:   Width of the client area, in physical pixels.
+    // clientHeight:  Height of the client area, in physical pixels.
+    // pointX:        Receives the screen x of the marker's point.
+    // pointY:        Receives the screen y of the marker's point.
+    ///////////////////////////////////////////////////////////////////////////////////////////
+    private static void FindMarkerPoint(LoginStageMarker marker, int clientLeft, int clientTop, uint clientWidth,
+        uint clientHeight, out int pointX, out int pointY)
+    {
+        pointX = clientLeft + marker.X;
+        pointY = clientTop + marker.Y;
+        if (marker.Anchor == LoginAnchor.FrameCenter)
+        {
+            pointX += (int)(clientWidth / 2);
+            pointY += (int)(clientHeight / 2);
+        }
+
+        DebugLog.Write(LogChannel.Sessions, "AutologinManager.FindMarkerPoint: marker '" + marker.Name
+            + "' is at screen (" + pointX + "," + pointY + ") pixels, offset (" + marker.X + "," + marker.Y
+            + ") pixels from " + marker.Anchor + ".", defaultLoglevel);
+    }
+
+    ///////////////////////////////////////////////////////////////////////////////////////////
     // CloseMarkers
     //
     // Closes every open marker window and forgets them.
@@ -445,13 +500,7 @@ public class AutologinManager
     private void ShowMarker(LoginStageMarker marker, int clientLeft, int clientTop, uint clientWidth,
         uint clientHeight)
     {
-        int pointX = clientLeft + marker.X;
-        int pointY = clientTop + marker.Y;
-        if (marker.Anchor == LoginAnchor.FrameCenter)
-        {
-            pointX += (int)(clientWidth / 2);
-            pointY += (int)(clientHeight / 2);
-        }
+        FindMarkerPoint(marker, clientLeft, clientTop, clientWidth, clientHeight, out int pointX, out int pointY);
 
         string brushKey = "GlassLoginClickMarkerBrush";
         if (marker.Kind == LoginMarkerKind.Keys)
@@ -580,6 +629,371 @@ public class AutologinManager
 
         RefreshMarkers();
         return _markersEnabled;
+    }
+
+    ///////////////////////////////////////////////////////////////////////////////////////////
+    // CycleMode
+    //
+    // Advances the autologin mode one step: Off to All, All to Current, Current to Off.  The
+    // new mode is reported on the Glass console.  On entering Current, login stage recognition
+    // is restarted for the activated client.
+    //
+    // Returns the new mode.
+    ///////////////////////////////////////////////////////////////////////////////////////////
+    public AutologinMode CycleMode()
+    {
+        AutologinMode previous = Mode;
+
+        switch (Mode)
+        {
+            case AutologinMode.Off:
+                {
+                    Mode = AutologinMode.All;
+                    break;
+                }
+            case AutologinMode.All:
+                {
+                    Mode = AutologinMode.Current;
+                    break;
+                }
+            default:
+                {
+                    Mode = AutologinMode.Off;
+                    break;
+                }
+        }
+
+        DebugLog.Write(LogChannel.Console, "Autologin: " + Mode, LogLevel.Info);
+        DebugLog.Write(LogChannel.Sessions, "AutologinManager.CycleMode: mode went from " + previous + " to " + Mode
+            + ".", defaultLoglevel);
+
+        if (Mode != AutologinMode.Current)
+        {
+            return Mode;
+        }
+
+        string? activeSession = GlassContext.FocusTracker.ActiveSession;
+        if (activeSession == null)
+        {
+            DebugLog.Write(LogChannel.Sessions, "AutologinManager.CycleMode: no client is activated, no watch restarted.",
+                LogLevel.Warn);
+            return Mode;
+        }
+
+        DebugLog.Write(LogChannel.Sessions, "AutologinManager.CycleMode: restarting the watch for the activated client "
+            + activeSession + ".", defaultLoglevel);
+        StartWatching(activeSession);
+        return Mode;
+    }
+
+    ///////////////////////////////////////////////////////////////////////////////////////////
+    // IsDriven
+    //
+    // Tells whether the autologin mode covers a session: every session in All, only the
+    // activated client in Current, and none in Off.
+    //
+    // sessionName:  The Inner Space session asked about.
+    //
+    // Returns true when autologin acts on the session.
+    ///////////////////////////////////////////////////////////////////////////////////////////
+    private bool IsDriven(string sessionName)
+    {
+        bool driven = false;
+        if (Mode == AutologinMode.All)
+        {
+            driven = true;
+        }
+        else if (Mode == AutologinMode.Current && sessionName == GlassContext.FocusTracker.ActiveSession)
+        {
+            driven = true;
+        }
+
+        DebugLog.Write(LogChannel.Sessions, "AutologinManager.IsDriven: " + sessionName + " in mode " + Mode
+            + ", driven " + driven + ".", defaultLoglevel);
+        return driven;
+    }
+
+    ///////////////////////////////////////////////////////////////////////////////////////////
+    // FindDrivenEntry
+    //
+    // Finds a session's entry when autologin may act on it for a stage: the session has an
+    // entry, is still in that stage, and is covered by the autologin mode.
+    //
+    // sessionName:  The Inner Space session to act on.
+    // stage:        The stage the action belongs to.
+    //
+    // Returns the session's entry, or null when autologin may not act.
+    ///////////////////////////////////////////////////////////////////////////////////////////
+    private SessionRegistry.SessionEntry? FindDrivenEntry(string sessionName, LoginStage stage)
+    {
+        SessionRegistry.SessionEntry? entry = GlassContext.SessionRegistry.GetSession(sessionName);
+        if (entry == null)
+        {
+            DebugLog.Write(LogChannel.Sessions, "AutologinManager.FindDrivenEntry: no session entry for "
+                + sessionName + ", stage " + stage.ToDisplayString() + " (" + (uint)stage + ") not acted on.",
+                LogLevel.Warn);
+            return null;
+        }
+
+        if (entry.LoginStage != stage)
+        {
+            DebugLog.Write(LogChannel.Sessions, "AutologinManager.FindDrivenEntry: " + sessionName
+                + " has left stage " + stage.ToDisplayString() + " (" + (uint)stage + ") and is in "
+                + entry.LoginStage.ToDisplayString() + " (" + (uint)entry.LoginStage + "), not acted on.",
+                defaultLoglevel);
+            return null;
+        }
+
+        if (!IsDriven(sessionName))
+        {
+            DebugLog.Write(LogChannel.Sessions, "AutologinManager.FindDrivenEntry: mode " + Mode
+                + " does not cover " + sessionName + ", stage " + stage.ToDisplayString() + " (" + (uint)stage
+                + ") not acted on.", defaultLoglevel);
+            return null;
+        }
+
+        return entry;
+    }
+
+    ///////////////////////////////////////////////////////////////////////////////////////////
+    // FindStageMarkers
+    //
+    // Collects the markers of one kind that belong to a login stage.
+    //
+    // stage:  The stage whose markers are wanted.
+    // kind:   The kind of marker wanted.
+    //
+    // Returns the matching markers; an empty list when the stage has none of that kind.
+    ///////////////////////////////////////////////////////////////////////////////////////////
+    private List<LoginStageMarker> FindStageMarkers(LoginStage stage, LoginMarkerKind kind)
+    {
+        List<LoginStageMarker> found = new List<LoginStageMarker>();
+        lock (_markerLock)
+        {
+            foreach (LoginStageMarker marker in _markers)
+            {
+                if (marker.Stage == stage && marker.Kind == kind)
+                {
+                    found.Add(marker);
+                }
+            }
+        }
+
+        DebugLog.Write(LogChannel.Sessions, "AutologinManager.FindStageMarkers: stage " + stage.ToDisplayString()
+            + " (" + (uint)stage + ") has " + found.Count + " markers of kind " + kind + ".", defaultLoglevel);
+        return found;
+    }
+
+    ///////////////////////////////////////////////////////////////////////////////////////////
+    // ClickStageMarkers
+    //
+    // Clicks each Click marker of a login stage on a session.  Nothing is sent when the session
+    // has left that stage, when the autologin mode does not cover the session, or when the
+    // stage has no Click markers.
+    //
+    // sessionName:  The Inner Space session to click on.
+    // stage:        The stage whose markers are clicked.
+    ///////////////////////////////////////////////////////////////////////////////////////////
+    private void ClickStageMarkers(string sessionName, LoginStage stage)
+    {
+        SessionRegistry.SessionEntry? entry = FindDrivenEntry(sessionName, stage);
+        if (entry == null)
+        {
+            return;
+        }
+
+        List<LoginStageMarker> clickMarkers = FindStageMarkers(stage, LoginMarkerKind.Click);
+
+        if (clickMarkers.Count == 0)
+        {
+            DebugLog.Write(LogChannel.Sessions, "AutologinManager.ClickStageMarkers: stage "
+                + stage.ToDisplayString() + " (" + (uint)stage + ") has no Click markers, no click sent to "
+                + sessionName + ".", defaultLoglevel);
+            return;
+        }
+
+        if (!FindClientArea(entry.Hwnd, out int clientLeft, out int clientTop, out uint clientWidth,
+            out uint clientHeight))
+        {
+            DebugLog.Write(LogChannel.Sessions, "AutologinManager.ClickStageMarkers: client area of " + sessionName
+                + " not read, no click sent.", LogLevel.Warn);
+            return;
+        }
+
+        foreach (LoginStageMarker marker in clickMarkers)
+        {
+            FindMarkerPoint(marker, clientLeft, clientTop, clientWidth, clientHeight, out int pointX, out int pointY);
+            SessionMouse.SetPosition(sessionName, pointX, pointY);
+            uint pressDelayMs = HumanTiming.Delay(Glass.Properties.Settings.Default.AutologinPressDelayBaseMs);
+
+            Thread.Sleep((int)pressDelayMs);
+            SessionMouse.LeftClick(sessionName);
+            uint parkDelayMs = HumanTiming.Delay(Glass.Properties.Settings.Default.AutologinParkDelayBaseMs);
+            int parkX = clientLeft + (int)clientWidth - 1;
+            int parkY = clientTop + (int)clientHeight - 1;
+
+            Thread.Sleep((int)parkDelayMs);
+            SessionMouse.SetPosition(sessionName, parkX, parkY);
+
+            DebugLog.Write(LogChannel.Console, sessionName + ": Clicked " + marker.Name, LogLevel.Info);
+            DebugLog.Write(LogChannel.Sessions, "AutologinManager.ClickStageMarkers: " + sessionName
+                + " clicked marker '" + marker.Name + "' at screen (" + pointX + "," + pointY + ") pixels in stage "
+                + stage.ToDisplayString() + " (" + (uint)stage + ").", defaultLoglevel);
+        }
+    }
+
+    ///////////////////////////////////////////////////////////////////////////////////////////
+    // SendStageKeys
+    //
+    // Sends the keys a login stage needs to a session: the account's stored password and Enter
+    // at Password, and Enter at Server select and at Character select.  The pointer is first
+    // moved onto the stage's Keys marker, when it has one.  Nothing is sent for a stage that
+    // needs no keys, when autologin may not act on the session, or at Password when the
+    // account has no stored password.
+    //
+    // sessionName:  The Inner Space session to send keys to.
+    // stage:        The stage whose keys are sent.
+    ///////////////////////////////////////////////////////////////////////////////////////////
+    private void SendStageKeys(string sessionName, LoginStage stage)
+    {
+        if (stage != LoginStage.Password && stage != LoginStage.ServerSelect && stage != LoginStage.CharacterSelect)
+        {
+            DebugLog.Write(LogChannel.Sessions, "AutologinManager.SendStageKeys: stage " + stage.ToDisplayString()
+                + " (" + (uint)stage + ") needs no keys, none sent to " + sessionName + ".", defaultLoglevel);
+            return;
+        }
+
+        SessionRegistry.SessionEntry? entry = FindDrivenEntry(sessionName, stage);
+        if (entry == null)
+        {
+            return;
+        }
+
+        int clientLeft = 0;
+        int clientTop = 0;
+        uint clientWidth = 0;
+        uint clientHeight = 0;
+
+        List<LoginStageMarker> keyMarkers = FindStageMarkers(stage, LoginMarkerKind.Keys);
+        if (keyMarkers.Count == 0)
+        {
+            DebugLog.Write(LogChannel.Sessions, "AutologinManager.SendStageKeys: stage " + stage.ToDisplayString()
+                + " (" + (uint)stage + ") has no Keys marker, pointer not moved for " + sessionName + ".",
+                defaultLoglevel);
+        }
+        else if (!FindClientArea(entry.Hwnd, out clientLeft, out clientTop, out clientWidth, out clientHeight))
+        {
+            DebugLog.Write(LogChannel.Sessions, "AutologinManager.SendStageKeys: client area of " + sessionName
+                + " not read, pointer not moved.", LogLevel.Warn);
+        }
+        else
+        {
+            LoginStageMarker marker = keyMarkers[0];
+            FindMarkerPoint(marker, clientLeft, clientTop, clientWidth, clientHeight, out int pointX, out int pointY);
+            SessionMouse.SetPosition(sessionName, pointX, pointY);
+
+            uint pressDelayMs = HumanTiming.Delay(Glass.Properties.Settings.Default.AutologinPressDelayBaseMs);
+            DebugLog.Write(LogChannel.Sessions, "AutologinManager.SendStageKeys: " + sessionName
+                + " pointer moved to marker '" + marker.Name + "', sending keys in " + pressDelayMs + " ms.",
+                defaultLoglevel);
+            Thread.Sleep((int)pressDelayMs);
+        }
+
+        if (stage == LoginStage.Password)
+        {
+            string? password = null;
+            if (entry.AccountId.Exists)
+            {
+                AccountGateway accountGateway = new AccountGateway();
+                password = accountGateway.GetPassword(entry.AccountId);
+            }
+
+            if (string.IsNullOrEmpty(password))
+            {
+                DebugLog.Write(LogChannel.Console, sessionName + ": No stored password for account "
+                    + entry.AccountId + ", waiting for you to type it", LogLevel.Info);
+                DebugLog.Write(LogChannel.Sessions, "AutologinManager.SendStageKeys: " + sessionName
+                    + " has no stored password for account " + entry.AccountId + ", nothing typed.", LogLevel.Warn);
+                return;
+            }
+            SessionKeyboard.Type(sessionName, password,
+                Glass.Properties.Settings.Default.AutologinTypeDelayBaseMs);
+            DebugLog.Write(LogChannel.Console, sessionName + ": Typed password", LogLevel.Info);
+            DebugLog.Write(LogChannel.Sessions, "AutologinManager.SendStageKeys: " + sessionName
+                + " typed the password of account " + entry.AccountId + ".", defaultLoglevel);
+        }
+
+        SessionKeyboard.Press(sessionName, "Enter");
+        DebugLog.Write(LogChannel.Console, sessionName + ": Pressed Enter", LogLevel.Info);
+        DebugLog.Write(LogChannel.Sessions, "AutologinManager.SendStageKeys: " + sessionName
+            + " pressed Enter in stage " + stage.ToDisplayString() + " (" + (uint)stage + ").", defaultLoglevel);
+    }
+
+    ///////////////////////////////////////////////////////////////////////////////////////////
+    // ScheduleStageClicks
+    //
+    // Waits a randomized human delay, then clicks the Click markers of a login stage on a
+    // session.  Nothing is scheduled when the autologin mode does not cover the session.  An
+    // exception raised while clicking is logged.
+    //
+    // sessionName:  The Inner Space session to click on.
+    // stage:        The stage the session has just entered.
+    ///////////////////////////////////////////////////////////////////////////////////////////
+    private async void ScheduleStageClicks(string sessionName, LoginStage stage)
+    {
+        if (!IsDriven(sessionName))
+        {
+            DebugLog.Write(LogChannel.Sessions, "AutologinManager.ScheduleStageClicks: mode " + Mode
+                + " does not cover " + sessionName + ", nothing scheduled for stage " + stage.ToDisplayString()
+                + " (" + (uint)stage + ").", defaultLoglevel);
+            return;
+        }
+
+        uint baseMs = Glass.Properties.Settings.Default.AutologinPressDelayBaseMs;
+        uint delayMs = HumanTiming.Delay(baseMs);
+        DebugLog.Write(LogChannel.Sessions, "AutologinManager.ScheduleStageClicks: " + sessionName + " stage "
+            + stage.ToDisplayString() + " (" + (uint)stage + ") clicks scheduled in " + delayMs + " ms.",
+            defaultLoglevel);
+
+        bool firstTime;
+        lock (_drivenStages)
+        {
+            if (_drivenStages.TryGetValue(sessionName, out HashSet<LoginStage>? stages) == false)
+            {
+                stages = new HashSet<LoginStage>();
+                _drivenStages[sessionName] = stages;
+            }
+
+            firstTime = stages.Add(stage);
+        }
+
+        if (firstTime == false)
+        {
+            DebugLog.Write(LogChannel.Sessions, "AutologinManager.ScheduleStageClicks: " + sessionName
+                + " was already driven through stage " + stage + " in this watch, nothing scheduled.",
+                LogLevel.Warn);
+            return;
+        }
+
+        DebugLog.Write(LogChannel.Sessions, "AutologinManager.ScheduleStageClicks: " + sessionName
+            + " recorded stage " + stage + " as driven for this watch.", defaultLoglevel);
+
+        await Task.Delay((int)delayMs);
+
+        try
+        {
+            await Task.Run(() =>
+            {
+                ClickStageMarkers(sessionName, stage);
+                SendStageKeys(sessionName, stage);
+            });
+        }
+        catch (Exception ex)
+        {
+            DebugLog.Write(LogChannel.Sessions, "AutologinManager.ScheduleStageClicks: clicking for " + sessionName
+                + " in stage " + stage.ToDisplayString() + " (" + (uint)stage + ") failed: " + ex.Message,
+                LogLevel.Error);
+        }
     }
 
     ///////////////////////////////////////////////////////////////////////////////////////////

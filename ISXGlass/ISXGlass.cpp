@@ -33,6 +33,8 @@ bool ISXGlass::ConnectToInnerSpace(ISInterface* p_ISInterface)
 
         Logger::Instance().Write("Connecting System service");
         hSystemService = pISInterface->ConnectService(this, "System", SystemService);
+        pISInterface->MouseTo(0, 0);
+        pISInterface->EmulateMousePress(0, false);
         Logger::Instance().Write("System service handle: %X", hSystemService);
     }
     _except(EzCrashFilter(GetExceptionInformation(), "Crash in ConnectToInnerSpace"))

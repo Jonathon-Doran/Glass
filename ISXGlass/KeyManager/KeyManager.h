@@ -136,6 +136,16 @@ public:
     // Stops auto-repeat for a command on a group.
     void StopRepeat(CommandID commandId, GroupID groupId);
 
+    // Queues one Inner Space command on a session's executor.
+    void EnqueueISCommand(const std::string& sessionName, const std::string& command);
+
+    // The base delay after each typed character, in milliseconds, used when none is given.
+    static constexpr unsigned int DefaultTypingDelayBaseMs = 100;
+
+    // Types text into a session, one character at a time, on the session's executor.
+    void TypeText(const std::string& sessionName, const std::string& text,
+        unsigned int delayBaseMs = DefaultTypingDelayBaseMs);
+
 private:
     std::string SubstituteVariables(const std::string& value);
 

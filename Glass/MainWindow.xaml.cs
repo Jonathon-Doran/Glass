@@ -848,6 +848,23 @@ public partial class MainWindow : Window
         dialog.ShowDialog();
     }
 
+    //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+    // MenuItem_AccountPassword_Click
+    //
+    // Opens the Account Password dialog.
+    //
+    // sender:  The menu item that raised the event.
+    // e:       Standard event args; not inspected.
+    //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+    private void MenuItem_AccountPassword_Click(object sender, RoutedEventArgs e)
+    {
+        AccountPasswordDialog dialog = new AccountPasswordDialog();
+        dialog.Owner = this;
+        dialog.ShowDialog();
+        DebugLog.Write(LogChannel.General, "MainWindow.MenuItem_AccountPassword_Click: Account Password dialog closed.",
+            LogLevel.Trace);
+    }
+
     //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
     // ManageVideoSources_Click
     //

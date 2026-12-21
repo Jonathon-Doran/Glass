@@ -81,5 +81,41 @@ namespace Glass.Properties {
                 this["BarMonitorPnpId"] = value;
             }
         }
+        
+        [global::System.Configuration.UserScopedSettingAttribute()]
+        [global::System.Diagnostics.DebuggerNonUserCodeAttribute()]
+        [global::System.Configuration.DefaultSettingValueAttribute("1500")]
+        public uint AutologinPressDelayBaseMs {
+            get {
+                return ((uint)(this["AutologinPressDelayBaseMs"]));
+            }
+            set {
+                this["AutologinPressDelayBaseMs"] = value;
+            }
+        }
+        
+        [global::System.Configuration.UserScopedSettingAttribute()]
+        [global::System.Diagnostics.DebuggerNonUserCodeAttribute()]
+        [global::System.Configuration.DefaultSettingValueAttribute("150")]
+        public uint AutologinParkDelayBaseMs {
+            get {
+                return ((uint)(this["AutologinParkDelayBaseMs"]));
+            }
+            set {
+                this["AutologinParkDelayBaseMs"] = value;
+            }
+        }
+        
+        [global::System.Configuration.UserScopedSettingAttribute()]
+        [global::System.Diagnostics.DebuggerNonUserCodeAttribute()]
+        [global::System.Configuration.DefaultSettingValueAttribute("150")]
+        public uint AutologinTypeDelayBaseMs {
+            get {
+                return ((uint)(this["AutologinTypeDelayBaseMs"]));
+            }
+            set {
+                this["AutologinTypeDelayBaseMs"] = value;
+            }
+        }
     }
 }

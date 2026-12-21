@@ -69,6 +69,14 @@ public class SessionRegistry
         public DatabaseId CharacterDatabaseId { get; set; }
 
         ///////////////////////////////////////////////////////////////////////////////////////////////
+        // AccountId
+        //
+        // The login account this session was launched for.
+        // None until ISX reports the session while a profile is active.
+        ///////////////////////////////////////////////////////////////////////////////////////////////
+        public AccountId AccountId { get; set; } = AccountId.None;
+
+        ///////////////////////////////////////////////////////////////////////////////////////////////
         // Pid
         //
         // The process ID of the EQ client.  Set by ISX on connection.

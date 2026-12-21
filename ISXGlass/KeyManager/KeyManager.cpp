@@ -626,30 +626,7 @@ void KeyManager::EnqueueExecution(const CommandDefinition& cmd, const SessionEnt
             // Text: one task per character with randomized delay
             std::string substituted = SubstituteVariables(step.value);
 
-            for (char ch : substituted)
-            {
-                std::lock_guard<std::mutex> lock(executor->mutex);
-                const char character = ch;
-                unsigned int delay = HumanDelay(100);
-
-                executor->queue.push([this, character, session, delay]()
-                    {
-                        char command[512] = {};
-                        if (character == ' ')
-                        {
-                            snprintf(command, sizeof(command), "relay %s \"press Space\"",
-                                session->sessionName.c_str());
-                        }
-                        else
-                        {
-                            snprintf(command, sizeof(command), "relay %s \"press %c\"",
-                                session->sessionName.c_str(), character);
-                        }
-                        RunISCommand(command);
-
-                        std::this_thread::sleep_for(std::chrono::milliseconds(delay));
-                    });
-            }
+            TypeText(session->sessionName, substituted);
 
             {
                 std::lock_guard<std::mutex> lock(executor->mutex);
@@ -671,6 +648,92 @@ void KeyManager::EnqueueExecution(const CommandDefinition& cmd, const SessionEnt
                     });
             }
         }
+    }
+
+    executor->cv.notify_one();
+}
+
+//////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+// KeyManager::EnqueueISCommand
+//
+// Queues one Inner Space command on the given session's executor, so it runs in order with
+// that session's other queued work.
+//
+// sessionName:  The session whose executor runs the command
+// command:      The Inner Space command to run
+//////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+void KeyManager::EnqueueISCommand(const std::string& sessionName, const std::string& command)
+{
+    SessionExecutor* executor = GetExecutor(sessionName);
+    if (executor == nullptr)
+    {
+        Logger::Instance().Write("KeyManager::EnqueueISCommand: no executor for session=%s, command not queued.",
+            sessionName.c_str());
+        return;
+    }
+
+    {
+        std::lock_guard<std::mutex> lock(executor->mutex);
+        executor->queue.push([this, command]()
+            {
+                RunISCommand(command.c_str());
+            });
+    }
+
+    executor->cv.notify_one();
+}
+
+//////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+// KeyManager::TypeText
+//
+// Queues the characters of a text on the given session's executor, one task per character,
+// each followed by a randomized delay.  A space is sent as the Space key.  An upper-case
+// letter is sent as a Shift combination with its key.  A shifted symbol of the US keyboard
+// layout is sent as a Shift combination with its unshifted key.  No Enter is sent.
+//
+// sessionName:  The session to type into
+// text:         The characters to type
+// delayBaseMs:  The base of the randomized delay after each character, in milliseconds
+//////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+void KeyManager::TypeText(const std::string& sessionName, const std::string& text, unsigned int delayBaseMs)
+{
+    SessionExecutor* executor = GetExecutor(sessionName);
+    if (executor == nullptr)
+    {
+        Logger::Instance().Write("KeyManager::TypeText: no executor for session=%s, %zu characters not typed.",
+            sessionName.c_str(), text.size());
+        return;
+    }
+
+    // The shifted symbols of the US keyboard layout and, at the same index, the unshifted key of each.
+    static const std::string shiftedSymbols = "~!@#$%^&*()_+{}|:\"<>?";
+    static const std::string unshiftedKeys = "`1234567890-=[]\\;',./";
+
+    for (char character : text)
+    {
+        unsigned int delay = HumanDelay(delayBaseMs);
+
+        std::string keyName(1, character);
+        size_t symbolIndex = shiftedSymbols.find(character);
+        if (character == ' ')
+        {
+            keyName = "Space";
+        }
+        else if (character >= 'A' && character <= 'Z')
+        {
+            keyName = "Shift+" + std::string(1, (char)(character - 'A' + 'a'));
+        }
+        else if (symbolIndex != std::string::npos)
+        {
+            keyName = "Shift+" + std::string(1, unshiftedKeys[symbolIndex]);
+        }
+
+        std::lock_guard<std::mutex> lock(executor->mutex);
+        executor->queue.push([this, keyName, sessionName, delay]()
+            {
+                RunISCommand(("relay " + sessionName + " \"press " + keyName + "\"").c_str());
+                std::this_thread::sleep_for(std::chrono::milliseconds(delay));
+            });
     }
 
     executor->cv.notify_one();

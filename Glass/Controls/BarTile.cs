@@ -136,30 +136,9 @@ public class BarTile : ContentControl
             return;
         }
 
-        CenterLayer(_mid, _core);
-        CenterLayer(_outer, _core);
+        NeonFrame.CenterLayer(_mid, _core);
+        NeonFrame.CenterLayer(_outer, _core);
         ApplyScheme();
-    }
-
-    //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-    // CenterLayer
-    //
-    // Moves a frame border outward so the center of its line lies on the center of the core line, and enlarges its
-    // corner radii by the same amount so its corners follow the core's.  A border draws its line inside its bounds, so a
-    // wider line is moved out by half the difference in width.
-    //
-    // layer:  The mid or outer frame border.
-    // core:   The core frame border.
-    //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-    private static void CenterLayer(Border layer, Border core)
-    {
-        double offset = (layer.BorderThickness.Left - core.BorderThickness.Left) / 2.0;
-        layer.Margin = new Thickness(-offset);
-
-        CornerRadius corners = core.CornerRadius;
-        layer.CornerRadius = new CornerRadius(Math.Max(0.0, corners.TopLeft + offset),
-            Math.Max(0.0, corners.TopRight + offset), Math.Max(0.0, corners.BottomRight + offset),
-            Math.Max(0.0, corners.BottomLeft + offset));
     }
 
     //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -194,9 +173,9 @@ public class BarTile : ContentControl
             return;
         }
 
-        Brush? core = FindSchemeBrush("Core");
-        Brush? mid = FindSchemeBrush("Mid");
-        Brush? outer = FindSchemeBrush("Outer");
+        Brush? core = NeonFrame.FindSchemeBrush(this, TileType, Scheme, "Core");
+        Brush? mid = NeonFrame.FindSchemeBrush(this, TileType, Scheme, "Mid");
+        Brush? outer = NeonFrame.FindSchemeBrush(this, TileType, Scheme, "Outer");
         if (core == null || mid == null || outer == null)
         {
             DebugLog.Write(LogChannel.UI, "BarTile.ApplyScheme: '" + TileType + "' scheme " + Scheme
@@ -210,36 +189,5 @@ public class BarTile : ContentControl
         _title.Foreground = mid;
         DebugLog.Write(LogChannel.UI, "BarTile.ApplyScheme: '" + TileType + "' colored " + Scheme + ".",
             defaultLoglevel);
-    }
-
-    //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-    // FindSchemeBrush
-    //
-    // Looks up one shade of the tile's scheme in the theme.  The resource key is "Glass", the scheme name, the shade
-    // name and "Brush", so every FrameScheme name needs matching brushes in the theme.
-    //
-    // shade:  "Core", "Mid" or "Outer".
-    //
-    // Returns the brush, or null when no resource has that key or the resource under that key is not a brush.
-    //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-    private Brush? FindSchemeBrush(string shade)
-    {
-        string key = "Glass" + Scheme + shade + "Brush";
-        object? resource = TryFindResource(key);
-        if (resource is Brush brush)
-        {
-            return brush;
-        }
-
-        if (resource == null)
-        {
-            DebugLog.Write(LogChannel.UI, "BarTile.FindSchemeBrush: '" + TileType + "' no resource has key '" + key
-                + "'.", LogLevel.Error);
-            return null;
-        }
-
-        DebugLog.Write(LogChannel.UI, "BarTile.FindSchemeBrush: '" + TileType + "' resource '" + key + "' is a "
-            + resource.GetType().Name + ", not a brush.", LogLevel.Error);
-        return null;
     }
 }

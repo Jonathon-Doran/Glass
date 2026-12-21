@@ -576,7 +576,9 @@ public class ProfileManager
                         characterName = GetCharacterNameByAccountId(accountId);
                         DebugLog.Write(LogChannel.Sessions, "ProfileManager.HandleISXGlassMessage: session connected: "
                             + sessionName + ", pid=" + pid + ", character=" + characterName, LogLevel.Trace);
-                        GlassContext.SessionRegistry.OnSessionConnected(sessionName, characterName, pid, hwnd);
+                        SessionRegistry.SessionEntry connectedEntry =
+                            GlassContext.SessionRegistry.OnSessionConnected(sessionName, characterName, pid, hwnd);
+                        connectedEntry.AccountId = (AccountId)accountId;
                         DebugLog.Write(LogChannel.Console, characterName + " connected.", LogLevel.Info);
 
                         int slot = GetSlotForCharacter(characterName);
