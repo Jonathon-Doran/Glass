@@ -627,6 +627,10 @@ public class Database
         {
             ApplyMigration(conn, 89, Migration_089);
         }
+        if (version < 90)
+        {
+            ApplyMigration(conn, 90, Migration_090);
+        }
     }
 
     private int GetSchemaVersion()
@@ -2344,6 +2348,16 @@ public class Database
 
         INSERT INTO LoginStageMarkers (stage, kind, anchor, x, y, name) VALUES
             (10, 0, 0, 3, 82, 'Failed Attempts OK');
+    ";
+
+    private const string Migration_090 = @"
+        INSERT INTO LoginStageProbes (stage, anchor, x, y, red, green, blue, tolerance) VALUES
+            (10, 0, -141, -78, 255, 255, 255, 40),      -- first line, in 'There'
+            (10, 0, -101, -78, 255, 255, 255, 40),      -- first line, in 'have'
+            (10, 0, -115, -64, 255, 255, 255, 40),      -- second line, in 'account'
+            (10, 0,  -33, -64, 255, 255, 255, 40);      -- second line, in 'time'
+
+        ALTER TABLE SpellRecords ADD COLUMN timer_index INTEGER NOT NULL DEFAULT 0;             -- reuse timer the spell runs on, as given in the spell data file
     ";
 
     //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

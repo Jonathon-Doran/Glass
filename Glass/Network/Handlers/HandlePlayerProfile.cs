@@ -46,6 +46,8 @@ public class HandlePlayerProfile : OpcodeHandler
     private readonly SlotId _numAA_Slot;
     private readonly SlotId _numSkills_Slot;
     private readonly SlotId _skills_Slot;
+    private readonly SlotId _numDisciplines_Slot;
+    private readonly SlotId _disciplines_Slot;
     private readonly SlotId _gender_Slot;
     private readonly SlotId _race_Slot;
     private readonly SlotId _numLanguages_Slot;
@@ -128,6 +130,8 @@ public class HandlePlayerProfile : OpcodeHandler
         _numAA_Slot = _registry.IndexOfField(_collectionHandle, "num_aa");
         _numSkills_Slot = _registry.IndexOfField(_collectionHandle, "num_skills");
         _skills_Slot = _registry.IndexOfField(_collectionHandle, "skills");
+        _numDisciplines_Slot = _registry.IndexOfField(_collectionHandle, "num_disciplines");
+        _disciplines_Slot = _registry.IndexOfField(_collectionHandle, "disciplines");
         _gender_Slot = _registry.IndexOfField(_collectionHandle, "gender");
         _race_Slot = _registry.IndexOfField(_collectionHandle, "race");
         _numLanguages_Slot = _registry.IndexOfField(_collectionHandle, "num_languages");
@@ -535,6 +539,7 @@ public class HandlePlayerProfile : OpcodeHandler
             FieldNodes.AddUIntNode(_extractor, _race_Slot, "Race", root, "D");
             AddSkillsNode(root);
             AddSpellNode(root);
+            AddDisciplinesNode(root);
             AddBuffsNode(root, rootGate, 0);
             AddAasNode(root, rootGate, 0);
         }
@@ -571,6 +576,44 @@ public class HandlePlayerProfile : OpcodeHandler
         }
     }
 
+    ///////////////////////////////////////////////////////////////////////////////////////////////
+    // AddDisciplinesNode
+    //
+    // Builds the Disciplines subtree under the given parent
+    //
+    // root:  The display node that receives the "Disciplines" subtree.
+    ///////////////////////////////////////////////////////////////////////////////////////////////
+    private void AddDisciplinesNode(FieldDisplayNode parent)
+    {
+        uint numDisciplines = _extractor.GetUIntAt(_numDisciplines_Slot);
+        uint numFound = 0;
+
+        ReadOnlySpan<uint> discipline = _extractor.GetUIntSpanAt(_disciplines_Slot);
+
+        FieldDisplayNode skillsSubtree = new FieldDisplayNode("Disciplines");
+
+
+        for (int index = 0; index < numDisciplines; index++)
+        {
+            SpellId spell = (SpellId) discipline[index];
+
+            // skip empty slot
+            if (spell == 0)
+            {
+                continue;
+            }
+
+            numFound++;
+            String spellName = SpellCatalog.Instance.GetSpellName(spell);
+            String discEntry = "Discipline: " + spellName + " (0x" + spell.Value.ToString("X4") + ")";
+            FieldNodes.AddLabeledNode(_extractor, _disciplines_Slot, discEntry, skillsSubtree);
+        }
+
+        if (numFound > 0)
+        {
+            parent.AddChild(skillsSubtree);
+        }
+    }
     ///////////////////////////////////////////////////////////////////////////////////////////////
     // AddSpellNode
     //

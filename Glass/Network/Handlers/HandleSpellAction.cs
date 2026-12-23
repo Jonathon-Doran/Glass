@@ -213,7 +213,7 @@ public class HandleSpellAction : OpcodeHandler
     {
         FieldDisplayNode root = new FieldDisplayNode();
         string spellName;
-
+        string actionText = string.Empty;
         try
         {
             GateHandle rootGate = _extractor.Extract(_top_level_gate, data);
@@ -224,17 +224,48 @@ public class HandleSpellAction : OpcodeHandler
             FieldNodes.AddLabeledNode(_extractor, _spellIDSlot, "Spell: " + spellName + " (" +
                 spellID + ", 0x" + spellID.Value.ToString("X4") + ")", root);
             FieldNodes.AddUIntNode(_extractor, _spellGemSlot, "Spell Gem", root, "D");
-            FieldNodes.AddUIntNode(_extractor, _actionSlot, "Action", root, "D");
+            SpellAction action = (SpellAction)_extractor.GetUIntAt(_actionSlot);
+            actionText = action.ToDisplayString();
+            FieldNodes.AddLabeledNode(_extractor, _actionSlot, "Action: " + action.ToDisplayString(), root);
         }
         finally
         {
             _extractor.Release();
         }
 
-        root.Text = "SpellGem Action (" + spellName + ")";
+        root.Text = "SpellGem Action (" + actionText + " " + spellName + ")";
         return root;
     }
 }
 
+public enum SpellAction
+{
+    Scribe = 0,
+    Memorize = 1,
+    Ready = 2,
+    Forget = 3,
+    Cast = 4
+}
 
+public static class SpellActionEtensions
+{
+    public static readonly Dictionary<SpellAction, string> SpellActionNames = new Dictionary<SpellAction, string>()
+    {
+        { SpellAction.Scribe, "Scribe" },
+        { SpellAction.Memorize, "Memorize" },
+        { SpellAction.Ready, "Ready" },
+        { SpellAction.Forget, "Forget" },
+        { SpellAction.Cast, "Cast" }
+    };
+
+    public static string ToDisplayString(this SpellAction action)
+    {
+        if (SpellActionNames.TryGetValue(action, out string? name))
+        {
+            return name;
+        }
+
+        return "Unknown (" + (uint)action + ")";
+    }
+}
 

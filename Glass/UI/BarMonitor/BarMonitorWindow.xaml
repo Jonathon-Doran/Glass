@@ -32,6 +32,9 @@
             <controls:StripButton x:Name="HealingButton"
                                   Content="Heal"
                                   Click="HealingButton_Click"/>
+            <controls:StripButton x:Name="TankButton"
+                                  Content="Tank"
+                                  Click="TankButton_Click"/>
             <controls:StripButton x:Name="AutologinButton"
                                   Content="Login"
                                   Click="AutologinButton_Click"/>

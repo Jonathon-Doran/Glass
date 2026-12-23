@@ -370,6 +370,66 @@ public static class LoadoutAdvisor
     }
 
     ///////////////////////////////////////////////////////////////////////////////////////////
+    // TryGetHealRates
+    //
+    // Finds the highest healing rates among the single-target direct heals in a character's
+    // spellbook.  The direct rate is the highest HP per second among the Fast and Efficient
+    // heals.  The fast rate is the highest among the Fast heals only.  A heal with an infinite
+    // rate is left out.  A rate is 0 when the character has no heal of that kind.
+    //
+    // character:   The character whose spellbook is examined.
+    // directRate:  Receives the highest HP per second among the Fast and Efficient heals.
+    // fastRate:    Receives the highest HP per second among the Fast heals.
+    //
+    // Returns true if the character could be evaluated, false otherwise.
+    ///////////////////////////////////////////////////////////////////////////////////////////
+    public static bool TryGetHealRates(Character character, out double directRate, out double fastRate)
+    {
+        directRate = 0.0;
+        fastRate = 0.0;
+
+        List<HealSpellStats>? kept = CollectHeals(character, out uint measuredCount);
+        if (kept == null)
+        {
+            DebugLog.Write(LogChannel.Healing, "LoadoutAdvisor.TryGetHealRates: '" + character.Name +
+                "' cannot be evaluated; no rates", LogLevel.Warn);
+            return false;
+        }
+
+        foreach (HealSpellStats stats in kept)
+        {
+            if (stats.Category != HealCategory.Fast && stats.Category != HealCategory.Efficient)
+            {
+                DebugLog.Write(LogChannel.Healing, "LoadoutAdvisor.TryGetHealRates: '" + stats.Spell.Name +
+                    "' is " + stats.Category + ", not a single-target direct heal; skipped", defaultLoglevel);
+                continue;
+            }
+
+            if (double.IsInfinity(stats.HealPerSecond))
+            {
+                DebugLog.Write(LogChannel.Healing, "LoadoutAdvisor.TryGetHealRates: '" + stats.Spell.Name +
+                    "' has an infinite rate; skipped", LogLevel.Warn);
+                continue;
+            }
+
+            if (stats.HealPerSecond > directRate)
+            {
+                directRate = stats.HealPerSecond;
+            }
+
+            if (stats.Category == HealCategory.Fast && stats.HealPerSecond > fastRate)
+            {
+                fastRate = stats.HealPerSecond;
+            }
+        }
+
+        DebugLog.Write(LogChannel.Healing, "LoadoutAdvisor.TryGetHealRates: '" + character.Name + "' from " +
+            kept.Count + " of " + measuredCount + " heal spells: direct " + directRate.ToString("F1") +
+            " HP per second, fast " + fastRate.ToString("F1") + " HP per second", defaultLoglevel);
+        return true;
+    }
+
+    ///////////////////////////////////////////////////////////////////////////////////////////
     // RecommendHeals
     //
     // Recommends heal spells for a character's loadout and writes them to the console.  The

@@ -124,6 +124,8 @@ public class HandleCommonMessage : OpcodeHandler
     public override FieldDisplayNode Describe(ReadOnlySpan<byte> data, PacketMetadata metadata)
     {
         FieldDisplayNode root = new FieldDisplayNode();
+        bool keepalive = false;
+        bool autojoin = false;
 
         try
         {
@@ -131,6 +133,15 @@ public class HandleCommonMessage : OpcodeHandler
 
             uint channel = _extractor.GetUIntAt(_channelIdSlot);
             string message = _extractor.GetStringAt(_messageIdSlot, data);
+
+            if (message.Contains("UCS keepalive"))
+            {
+                keepalive = true;
+            }
+            if (message.Contains("[join hkspam"))
+            {
+                autojoin = true;
+            }
 
             FieldNodes.AddStringNode(_extractor, _senderIdSlot, data, "Sender", root);
             FieldNodes.AddLabeledNode(_extractor, _channelIdSlot, "Channel: " + GetChannelName(channel), root);
@@ -144,7 +155,19 @@ public class HandleCommonMessage : OpcodeHandler
             _extractor.Release();
         }
 
-        root.Text = "CommonMessage (to " + metadata.CharacterName + ")";
+        if (keepalive)
+        {
+            root.Text = "UCS Keepalive";
+        }
+        else if (autojoin)
+        {
+            root.Text = "Chat autojoin";
+        }
+        else
+        {
+            root.Text = "CommonMessage (to " + metadata.CharacterName + ")";
+        }
+
         return root;
     }
 

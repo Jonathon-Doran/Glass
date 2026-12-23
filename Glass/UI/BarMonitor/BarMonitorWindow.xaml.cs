@@ -72,6 +72,7 @@ public partial class BarMonitorWindow : Window
     private readonly DiagnosticsDisplay _diagnosticsDisplay;
     private readonly ClockDisplay _clockDisplay;
     private readonly HealingDisplay _healingDisplay;
+    private readonly TankDisplay _tankDisplay;
 
     //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
     // BarMonitorWindow (constructor)
@@ -86,6 +87,8 @@ public partial class BarMonitorWindow : Window
         _diagnosticsDisplay = new DiagnosticsDisplay(TileArea);
         _clockDisplay = new ClockDisplay(ClockGrid);
         _healingDisplay = new HealingDisplay(TileArea);
+        _healingDisplay = new HealingDisplay(TileArea);
+
         ShowAutologinMode(GlassContext.AutologinManager.Mode);
         GlassContext.SignalBus.Subscribe<SignalUcsKeepaliveChanged>(OnUcsKeepaliveChanged);
 
@@ -279,6 +282,21 @@ public partial class BarMonitorWindow : Window
     }
 
     //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+    // TankButton_Click
+    //
+    // Places the tank tile when it is not placed, and removes it when it is.
+    //
+    // sender:  The Tank button.
+    // e:       Event data, unused.
+    //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+    private void TankButton_Click(object sender, RoutedEventArgs e)
+    {
+        bool placed = _tankDisplay.Toggle();
+        DebugLog.Write(LogChannel.UI, "BarMonitorWindow.TankButton_Click: Tank button pressed, tile "
+            + (placed ? "placed." : "removed."), defaultLoglevel);
+    }
+
+    //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
     // AutologinButton_Click
     //
     // Advances the autologin mode one step and fills the button for the new mode.
@@ -375,7 +393,8 @@ public partial class BarMonitorWindow : Window
     //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
     // OnClosed
     //
-    // Stops the keyboard OSD host, the diagnostics display, the healing display and the clock when the window closes.
+    // Stops the keyboard OSD host, the diagnostics display, the healing display, the tank display and the clock when
+    // the window closes.
     //
     // e:  Event data, passed on unchanged.
     //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -384,10 +403,11 @@ public partial class BarMonitorWindow : Window
         _keyboardOsdHost.Close();
         _diagnosticsDisplay.Close();
         _healingDisplay.Close();
+        _tankDisplay.Close();
         _clockDisplay.Close();
         GlassContext.SignalBus.Unsubscribe<SignalUcsKeepaliveChanged>(OnUcsKeepaliveChanged);
         DebugLog.Write(LogChannel.UI, "BarMonitorWindow.OnClosed: keyboard OSD host, diagnostics display, healing "
-            + "display and clock closed.", defaultLoglevel);
+            + "display, tank display and clock closed.", defaultLoglevel);
         base.OnClosed(e);
     }
 

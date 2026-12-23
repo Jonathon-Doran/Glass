@@ -71,7 +71,7 @@ public class SpellGateway
             spellCmd.CommandText = @"
                 SELECT name, cast_range, cast_time_ms, recast_time_ms, duration_formula, duration_cap_ticks,
                        mana, primary_category, secondary_category, secondary_category_2, target_type,
-                       cast_restriction
+                       cast_restriction, timer_index
                 FROM SpellRecords
                 WHERE id = @id";
             spellCmd.Parameters.AddWithValue("@id", spellId.Value);
@@ -97,6 +97,7 @@ public class SpellGateway
             record.SecondaryCategory2 = (SpellCategoryId)(uint)spellReader.GetInt64(9);
             record.TargetType = (SpellTargetType)(uint)spellReader.GetInt64(10);
             record.CastRestriction = (SpellCastRestriction)(uint)spellReader.GetInt64(11);
+            record.TimerIndex = spellReader.GetInt32(12);
         }
 
         using (SqliteCommand effectCmd = conn.CreateCommand())
@@ -233,11 +234,11 @@ public class SpellGateway
                 INSERT INTO SpellRecords (
                     id, name, cast_range, cast_time_ms, recast_time_ms, duration_formula, duration_cap_ticks,
                     mana, primary_category, secondary_category, secondary_category_2, target_type,
-                    cast_restriction
+                    cast_restriction, timer_index
                 ) VALUES (
                     @id, @name, @cast_range, @cast_time_ms, @recast_time_ms, @duration_formula,
                     @duration_cap_ticks, @mana, @primary_category, @secondary_category, @secondary_category_2,
-                    @target_type, @cast_restriction
+                    @target_type, @cast_restriction, @timer_index
                 )";
             spellCmd.Parameters.Add("@id", SqliteType.Integer);
             spellCmd.Parameters.Add("@name", SqliteType.Text);
@@ -252,6 +253,7 @@ public class SpellGateway
             spellCmd.Parameters.Add("@secondary_category_2", SqliteType.Integer);
             spellCmd.Parameters.Add("@target_type", SqliteType.Integer);
             spellCmd.Parameters.Add("@cast_restriction", SqliteType.Integer);
+            spellCmd.Parameters.Add("@timer_index", SqliteType.Integer);
 
             using SqliteCommand effectCmd = conn.CreateCommand();
             effectCmd.Transaction = tx;
@@ -307,6 +309,7 @@ public class SpellGateway
                 spellCmd.Parameters["@secondary_category_2"].Value = spell.SecondaryCategory2.Value;
                 spellCmd.Parameters["@target_type"].Value = (uint)spell.TargetType;
                 spellCmd.Parameters["@cast_restriction"].Value = (uint)spell.CastRestriction;
+                spellCmd.Parameters["@timer_index"].Value = spell.TimerIndex;
                 spellCmd.ExecuteNonQuery();
 
                 foreach (SpellEffect effect in spell.Effects)

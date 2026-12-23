@@ -263,7 +263,7 @@ public class SpellCatalog
     private const int ColumnName = 1;
     private const int ColumnRange = 4;
     private const int ColumnCastTime = 8;
-    private const int ColumnRecastTime = 9;
+    private const int ColumnRecastTime = 10;
     private const int ColumnDurationFormula = 11;
     private const int ColumnDurationCap = 12;
     private const int ColumnMana = 14;
@@ -275,6 +275,7 @@ public class SpellCatalog
     private const int ColumnPrimaryCategory = 86;
     private const int ColumnSecondaryCategory = 87;
     private const int ColumnSecondaryCategory2 = 88;
+    private const int ColumnTimerIndex = 97;
     private const int ColumnCastRestriction = 136;
 
     // A line must have at least this many columns for the scalar reads above, plus the
@@ -320,6 +321,7 @@ public class SpellCatalog
         uint secondaryCategory2 = 0;
         uint targetType = 0;
         uint castRestriction = 0;
+        int timerIndex = 0;
 
         bool parsed = uint.TryParse(columns[ColumnId], out id)
             && uint.TryParse(columns[ColumnRange], out range)
@@ -332,7 +334,8 @@ public class SpellCatalog
             && uint.TryParse(columns[ColumnSecondaryCategory], out secondaryCategory)
             && uint.TryParse(columns[ColumnSecondaryCategory2], out secondaryCategory2)
             && uint.TryParse(columns[ColumnTargetType], out targetType)
-            && uint.TryParse(columns[ColumnCastRestriction], out castRestriction);
+            && uint.TryParse(columns[ColumnCastRestriction], out castRestriction)
+            && int.TryParse(columns[ColumnTimerIndex], out timerIndex);
 
         if (parsed == false)
         {
@@ -374,6 +377,7 @@ public class SpellCatalog
         record.Range = range;
         record.CastTimeMs = castTime;
         record.RecastTimeMs = recastTime;
+        record.TimerIndex = timerIndex;
         record.DurationFormula = durationFormula;
         record.DurationCapTicks = durationCap;
         record.Mana = mana;

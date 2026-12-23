@@ -679,6 +679,7 @@ public class SpellRecord
     public uint Range;
     public uint CastTimeMs;
     public uint RecastTimeMs;
+    public int TimerIndex;
     public uint DurationFormula;
     public uint DurationCapTicks;
     public uint Mana;

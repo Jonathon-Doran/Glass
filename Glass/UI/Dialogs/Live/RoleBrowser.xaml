@@ -3,28 +3,53 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:ui="http://schemas.modernwpf.com/2019"
         ui:WindowHelper.UseModernWindowStyle="True"
-        Title="Role Browser" Height="520" Width="730">
+        Title="Role Browser" Height="560" Width="1280">
     <DockPanel>
         <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="4">
             <Button x:Name="ButtonRefresh" Content="Refresh"
                     Click="Button_Refresh_Click" Padding="8,4"/>
+            <Button x:Name="ButtonReset" Content="Reset" Margin="4,0,0,0"
+                    Click="Button_Reset_Click" Padding="8,4"/>
         </StackPanel>
         <TextBlock x:Name="ResultCount" DockPanel.Dock="Top" Margin="4,0,4,4"
                    Text="Not yet refreshed"/>
+        <StackPanel x:Name="DecisionButtons" DockPanel.Dock="Bottom" Orientation="Horizontal" Margin="4">
+            <Button x:Name="ButtonAssign" Content="Assign"
+                    Click="Button_Assign_Click" Padding="8,4"/>
+            <Button x:Name="ButtonUnassign" Content="Unassign" Margin="4,0,0,0"
+                    Click="Button_Unassign_Click" Padding="8,4"/>
+            <Button x:Name="ButtonClearDecision" Content="Clear decision" Margin="4,0,0,0"
+                    Click="Button_ClearDecision_Click" Padding="8,4"/>
+        </StackPanel>
         <TextBox x:Name="DetailText" DockPanel.Dock="Bottom" Margin="4" MinHeight="110"
                  IsReadOnly="True" TextWrapping="Wrap" BorderThickness="0"
-                 Text="Select a character to see its mitigation parts"/>
+                 Text="Click a role cell for its details, or a name for its mitigation parts"/>
+        <TextBlock x:Name="LegendText" DockPanel.Dock="Bottom" Margin="4,0,4,0"
+                   Text="X assigned     * your decision     ? open choice"/>
         <ListView x:Name="CharacterList" Margin="4"
                   SelectionChanged="CharacterList_SelectionChanged"
                   ScrollViewer.VerticalScrollBarVisibility="Auto">
             <ListView.View>
                 <GridView>
-                    <GridViewColumn Header="Name" Width="160" DisplayMemberBinding="{Binding Name}"/>
-                    <GridViewColumn Header="Class" Width="120" DisplayMemberBinding="{Binding ClassName}"/>
-                    <GridViewColumn Header="Level" Width="60" DisplayMemberBinding="{Binding Level}"/>
-                    <GridViewColumn Header="Max HP" Width="110" DisplayMemberBinding="{Binding MaxHP}"/>
-                    <GridViewColumn Header="Max Mana" Width="110" DisplayMemberBinding="{Binding MaxMana}"/>
-                    <GridViewColumn Header="Mitigation" Width="110" DisplayMemberBinding="{Binding Mitigation}"/>
+                    <GridViewColumn Header="Name" Width="140" DisplayMemberBinding="{Binding Name}"/>
+                    <GridViewColumn Header="Class" Width="110" DisplayMemberBinding="{Binding ClassName}"/>
+                    <GridViewColumn Header="Level" Width="50" DisplayMemberBinding="{Binding Level}"/>
+                    <GridViewColumn Header="Input" Width="60">
+                        <GridViewColumn.CellTemplate>
+                            <DataTemplate>
+                                <CheckBox IsChecked="{Binding Managed, Mode=OneWay}" MinWidth="0"
+                                          Click="CheckBox_Managed_Click"/>
+                            </DataTemplate>
+                        </GridViewColumn.CellTemplate>
+                    </GridViewColumn>
+                    <GridViewColumn Header="Do not touch" Width="100">
+                        <GridViewColumn.CellTemplate>
+                            <DataTemplate>
+                                <CheckBox IsChecked="{Binding DoNotTouch, Mode=OneWay}" MinWidth="0"
+                                          Click="CheckBox_DoNotTouch_Click"/>
+                            </DataTemplate>
+                        </GridViewColumn.CellTemplate>
+                    </GridViewColumn>
                 </GridView>
             </ListView.View>
         </ListView>

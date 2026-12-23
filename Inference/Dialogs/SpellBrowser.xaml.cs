@@ -509,6 +509,7 @@ public partial class SpellBrowser : Window
         lines.Add(record.Name + "  (id " + record.Id + ")");
         lines.Add("Mana: " + record.Mana + "   Cast " + record.CastTimeMs + "ms   Recast "
             + record.RecastTimeMs + "ms   Range " + record.Range);
+        lines.Add("Timer index: " + record.TimerIndex);
         lines.Add("Duration formula: " + record.DurationFormula + ", cap "
             + record.DurationCapTicks + " ticks");
         lines.Add("Categories: " + SpellCatalog.Instance.DescribeCategory(record.PrimaryCategory)
