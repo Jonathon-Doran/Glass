@@ -87,7 +87,7 @@ public partial class BarMonitorWindow : Window
         _diagnosticsDisplay = new DiagnosticsDisplay(TileArea);
         _clockDisplay = new ClockDisplay(ClockGrid);
         _healingDisplay = new HealingDisplay(TileArea);
-        _healingDisplay = new HealingDisplay(TileArea);
+        _tankDisplay = new TankDisplay(TileArea);
 
         ShowAutologinMode(GlassContext.AutologinManager.Mode);
         GlassContext.SignalBus.Subscribe<SignalUcsKeepaliveChanged>(OnUcsKeepaliveChanged);

@@ -152,7 +152,6 @@ public partial class RoleBrowser : Window
 
         ShowSelectedCell();
     }
-    }
 
     ///////////////////////////////////////////////////////////////////////////////////////////
     // OnRolePlanChanged
