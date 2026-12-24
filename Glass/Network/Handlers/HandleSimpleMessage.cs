@@ -42,7 +42,8 @@ public class HandleSimpleMessage : OpcodeHandler
 
         _collectionHandle = _registry.GetCollectionHandle(_patchLevel, "Simple Message");
         _top_level_gate = _registry.GetOpcodeGateDefinition(_opcodeHandled);
-
+        
+        // message numbers found in eqstr_us.txt
         _messageNumberSlot = _registry.IndexOfField(_collectionHandle, "Message_Number");
         _messageColorSlot = _registry.IndexOfField(_collectionHandle, "Message_Color");
     }

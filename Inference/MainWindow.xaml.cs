@@ -167,7 +167,7 @@ public partial class MainWindow : Window
         DebugLog.AddHandler(LogSink.InferenceDebugTab, debugTabHandler);
         DebugLog.Route(LogChannel.InferenceDebug, LogSink.InferenceDebugTab);
 
-        GlassDebugLogHandler aux1Handler = new GlassDebugLogHandler("data.log");
+        GlassDebugLogHandler aux1Handler = new GlassDebugLogHandler("datalog.log", false, GlassDebugLogHandler.DataLogCopies);
         DebugLog.AddHandler(LogSink.Aux1LogFile, aux1Handler);
         DebugLog.Route(LogChannel.DataLogging, LogSink.Aux1LogFile);
 
