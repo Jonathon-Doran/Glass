@@ -1590,7 +1590,7 @@ public partial class OpcodeTracePresenter
 
         _searchCursor.AdvanceForward();
 
-        if (_searchCursor.State != SearchCursor.CursorState.OnMatch)
+        if (_searchCursor.IsOnLiveMatch == false)
         {
             DebugLog.Write(LogChannel.Opcodes,
                 "OpcodeTracePresenter.FindNext: no live match found", LogLevel.Trace);
@@ -1629,7 +1629,7 @@ public partial class OpcodeTracePresenter
 
         _searchCursor.AdvanceBackward();
 
-        if (_searchCursor.State != SearchCursor.CursorState.OnMatch)
+        if (_searchCursor.IsOnLiveMatch == false)
         {
             DebugLog.Write(LogChannel.Opcodes,
                 "OpcodeTracePresenter.FindPrevious: no live match found", LogLevel.Trace);

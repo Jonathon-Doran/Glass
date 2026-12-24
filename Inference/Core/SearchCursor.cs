@@ -124,6 +124,59 @@ public partial class OpcodeTracePresenter
         }
 
         ///////////////////////////////////////////////////////////////////////////////////////
+        // IsOnLiveMatch
+        //
+        // True when the cursor sits on a match of the active search: the cursor is OnMatch, its
+        // match index is valid and inside the owner's match list, and the match at that index
+        // carries the owner's current match generation.  False in every other case.
+        ///////////////////////////////////////////////////////////////////////////////////////
+        public bool IsOnLiveMatch
+        {
+            get
+            {
+                if (_state != CursorState.OnMatch)
+                {
+                    DebugLog.Write(LogChannel.Opcodes,
+                        "SearchCursor.IsOnLiveMatch: state is " + _state + ", not on a match",
+                        defaultLoglevel);
+                    return false;
+                }
+
+                if (_matchIndexValid == false)
+                {
+                    DebugLog.Write(LogChannel.Opcodes,
+                        "SearchCursor.IsOnLiveMatch: match index " + _matchIndex
+                        + " is not valid, not on a live match", defaultLoglevel);
+                    return false;
+                }
+
+                uint matchCount = (uint)_owner._matches.Count;
+                if (_matchIndex >= matchCount)
+                {
+                    DebugLog.Write(LogChannel.Opcodes,
+                        "SearchCursor.IsOnLiveMatch: match index " + _matchIndex
+                        + " is outside the match list of " + matchCount + " matches", LogLevel.Warn);
+                    return false;
+                }
+
+                SearchMatch match = _owner._matches[(int)_matchIndex];
+                if (match.Generation != _owner._matchGeneration)
+                {
+                    DebugLog.Write(LogChannel.Opcodes,
+                        "SearchCursor.IsOnLiveMatch: match at index " + _matchIndex
+                        + " has generation " + match.Generation + ", current generation is "
+                        + _owner._matchGeneration + ", not on a live match", defaultLoglevel);
+                    return false;
+                }
+
+                DebugLog.Write(LogChannel.Opcodes,
+                    "SearchCursor.IsOnLiveMatch: on live match at index " + _matchIndex,
+                    defaultLoglevel);
+                return true;
+            }
+        }
+
+        ///////////////////////////////////////////////////////////////////////////////////////
         // SetWrap
         //
         // Sets whether advancing past the end of the match list wraps to the other end and
