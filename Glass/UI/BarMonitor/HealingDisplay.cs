@@ -161,12 +161,22 @@ public class HealingDisplay
     // Refresh
     //
     // Rewrites the tile from the current healer warnings and ward summaries: the warnings first, then the wards,
-    // fastest loss first.  When the number of warnings or wards has changed, every line is cleared and written again
-    // in order; otherwise each line is replaced in place.  When there are no wards, one line says so.
+    // most total damage taken first and by name when the totals are equal.  When the number of warnings or wards has
+    // changed, every line is cleared and written again in order; otherwise each line is replaced in place.  When
+    // there are no wards, one line says so.
     //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
     private void Refresh()
     {
         HealingCoordinator.Instance.GetWardSummaries(DateTime.UtcNow, _summaries);
+        _summaries.Sort((WardSummary first, WardSummary second) =>
+        {
+            if (first.DamageTaken != second.DamageTaken)
+            {
+                return second.DamageTaken.CompareTo(first.DamageTaken);
+            }
+
+            return string.CompareOrdinal(first.Name, second.Name);
+        });
         _summaries.Sort((first, second) => string.CompareOrdinal(first.Name, second.Name));
         HealingCoordinator.Instance.GetHealerWarnings(_warnings);
 

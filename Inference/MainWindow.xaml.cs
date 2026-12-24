@@ -21,6 +21,7 @@ using Microsoft.Data.Sqlite;
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
+using System.IO;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
@@ -60,10 +61,17 @@ public partial class MainWindow : Window
         public string Header;
         public List<HexDumpLine> Lines;
     }
+    private struct OpenLogFile
+    {
+        public LogSink Sink;                    // the sink the handler is registered under
+        public GlassDebugLogHandler Handler;    // the handler that writes the file
+    }
 
     private PatchLevel? _currentPatchLevel = null;
 
     private bool _hasUnsavedChanges = false;
+    private readonly List<OpenLogFile> _openLogFiles = new List<OpenLogFile>();
+
     private readonly Stack<object> _undoStack = new Stack<object>();
 
     private readonly RetainedBufferPool _retainedBufferPool;
@@ -139,61 +147,152 @@ public partial class MainWindow : Window
     {
         DebugLog.SetMinimumLevel(LogLevel.Info);
 
-        GlassDebugLogHandler glassDebugLogHandler = new GlassDebugLogHandler("glass.log");
-        DebugLog.AddHandler(LogSink.GlassDebugLogfile, glassDebugLogHandler);
-
-        DebugLog.Route(LogChannel.General, LogSink.GlassDebugLogfile);
-        DebugLog.Route(LogChannel.ISXGlass, LogSink.GlassDebugLogfile);
-        DebugLog.Route(LogChannel.Pipes, LogSink.GlassDebugLogfile);
-
-        DebugLog.Route(LogChannel.Video, LogSink.GlassDebugLogfile);
-        DebugLog.Route(LogChannel.Sessions, LogSink.GlassDebugLogfile);
-        DebugLog.Route(LogChannel.Profiles, LogSink.GlassDebugLogfile);
-        DebugLog.Route(LogChannel.Input, LogSink.GlassDebugLogfile);
-        DebugLog.Route(LogChannel.Database, LogSink.GlassDebugLogfile);
-        DebugLog.Route(LogChannel.LowNetwork, LogSink.GlassDebugLogfile);
-        DebugLog.Route(LogChannel.Network, LogSink.GlassDebugLogfile);
-        DebugLog.Route(LogChannel.Memory, LogSink.GlassDebugLogfile);
-        DebugLog.Route(LogChannel.Reference, LogSink.GlassDebugLogfile);
-        DebugLog.Route(LogChannel.InferenceDebug, LogSink.InferenceDebugLogfile);
-
-        // The inference debug log.  Debug messages for the inference app
-        GlassDebugLogHandler debugLogHandler = new GlassDebugLogHandler("debug.log");
-        DebugLog.AddHandler(LogSink.GlassDebugLogfile, debugLogHandler);
-
-
         // The debug tab, just debug messages for inference
         GlassConsoleLogHandler debugTabHandler = new GlassConsoleLogHandler(DebugLogOutput, DebugLogScroller);
         DebugLog.AddHandler(LogSink.InferenceDebugTab, debugTabHandler);
         DebugLog.Route(LogChannel.InferenceDebug, LogSink.InferenceDebugTab);
-
-        GlassDebugLogHandler aux1Handler = new GlassDebugLogHandler("datalog.log", false, GlassDebugLogHandler.DataLogCopies);
-        DebugLog.AddHandler(LogSink.Aux1LogFile, aux1Handler);
-        DebugLog.Route(LogChannel.DataLogging, LogSink.Aux1LogFile);
-
-        GlassDebugLogHandler aux2Handler = new GlassDebugLogHandler("healing.log");
-        DebugLog.AddHandler(LogSink.Aux2LogFile, aux2Handler);
-        DebugLog.Route(LogChannel.Healing, LogSink.Aux2LogFile);
-
-        GlassDebugLogHandler aux3LogHandler = new GlassDebugLogHandler("opcodes.log");
-        DebugLog.AddHandler(LogSink.Aux3LogFile, aux3LogHandler);
-        DebugLog.Route(LogChannel.Opcodes, LogSink.Aux3LogFile);
-
-        GlassDebugLogHandler aux4Handler = new GlassDebugLogHandler("inference.log");
-        DebugLog.AddHandler(LogSink.Aux4LogFile, aux4Handler);
-        DebugLog.Route(LogChannel.InferenceDebug, LogSink.Aux4LogFile);
-
-        // Every Error message from any channel, routed or not; overwritten on each run
-        GlassDebugLogHandler errorHandler = new GlassDebugLogHandler("errors.log");
-        DebugLog.AddHandler(LogSink.ErrorLogfile, errorHandler);
 
         // The inference tab, just inference messages
         GlassConsoleLogHandler inferenceTabHandler = new GlassConsoleLogHandler(InferenceLogOutput, InferenceLogScroller);
         DebugLog.AddHandler(LogSink.InferenceTab, inferenceTabHandler);
         DebugLog.Route(LogChannel.Inference, LogSink.InferenceTab);
 
-     //   DebugLog.DisableAllChannels();
-     //   DebugLog.Enable(LogChannel.Memory);
+        DebugLog.Write(LogChannel.InferenceDebug,
+            "InitializeLogging: tab handlers registered, no log files opened", LogLevel.Trace);
+
+        //   DebugLog.DisableAllChannels();
+        //   DebugLog.Enable(LogChannel.Memory);
+    }
+
+    ///////////////////////////////////////////////////////////////////////////////////////////
+    // OpenLogFiles
+    //
+    // Opens the log files, routes the channels to their sinks, and registers a handler for
+    // each file under its sink.  Opening overwrites each file, and keeps earlier runs of
+    // datalog.log as numbered copies.  When a file cannot be opened, the files opened so far
+    // are closed and no handler is registered.
+    //
+    // Returns:  True when every log file is open, false when one could not be opened.
+    ///////////////////////////////////////////////////////////////////////////////////////////
+    private bool OpenLogFiles()
+    {
+        if (_openLogFiles.Count != 0)
+        {
+            DebugLog.Write(LogChannel.InferenceDebug,
+                "OpenLogFiles: " + _openLogFiles.Count + " log files are already open, nothing opened",
+                LogLevel.Warn);
+            return true;
+        }
+
+        DebugLog.Write(LogChannel.InferenceDebug, "OpenLogFiles: opening the log files", LogLevel.Trace);
+
+        try
+        {
+            _openLogFiles.Add(new OpenLogFile
+            {
+                Sink = LogSink.GlassDebugLogfile,
+                Handler = new GlassDebugLogHandler("glass.log")
+            });
+
+            DebugLog.Route(LogChannel.General, LogSink.GlassDebugLogfile);
+            DebugLog.Route(LogChannel.ISXGlass, LogSink.GlassDebugLogfile);
+            DebugLog.Route(LogChannel.Pipes, LogSink.GlassDebugLogfile);
+            DebugLog.Route(LogChannel.Video, LogSink.GlassDebugLogfile);
+            DebugLog.Route(LogChannel.Sessions, LogSink.GlassDebugLogfile);
+            DebugLog.Route(LogChannel.Profiles, LogSink.GlassDebugLogfile);
+            DebugLog.Route(LogChannel.Input, LogSink.GlassDebugLogfile);
+            DebugLog.Route(LogChannel.Database, LogSink.GlassDebugLogfile);
+            DebugLog.Route(LogChannel.LowNetwork, LogSink.GlassDebugLogfile);
+            DebugLog.Route(LogChannel.Network, LogSink.GlassDebugLogfile);
+            DebugLog.Route(LogChannel.Memory, LogSink.GlassDebugLogfile);
+            DebugLog.Route(LogChannel.Reference, LogSink.GlassDebugLogfile);
+
+            _openLogFiles.Add(new OpenLogFile
+            {
+                Sink = LogSink.Aux1LogFile,
+                Handler = new GlassDebugLogHandler("datalog.log", false, GlassDebugLogHandler.DataLogCopies)
+            });
+            DebugLog.Route(LogChannel.DataLogging, LogSink.Aux1LogFile);
+
+            _openLogFiles.Add(new OpenLogFile
+            {
+                Sink = LogSink.Aux2LogFile,
+                Handler = new GlassDebugLogHandler("healing.log")
+            });
+            DebugLog.Route(LogChannel.Healing, LogSink.Aux2LogFile);
+
+            _openLogFiles.Add(new OpenLogFile
+            {
+                Sink = LogSink.Aux3LogFile,
+                Handler = new GlassDebugLogHandler("opcodes.log")
+            });
+            DebugLog.Route(LogChannel.Opcodes, LogSink.Aux3LogFile);
+
+            _openLogFiles.Add(new OpenLogFile
+            {
+                Sink = LogSink.Aux4LogFile,
+                Handler = new GlassDebugLogHandler("inference.log")
+            });
+            DebugLog.Route(LogChannel.InferenceDebug, LogSink.Aux4LogFile);
+
+            // Every Error message from any channel, routed or not; overwritten each time it is opened
+            _openLogFiles.Add(new OpenLogFile
+            {
+                Sink = LogSink.ErrorLogfile,
+                Handler = new GlassDebugLogHandler("errors.log")
+            });
+        }
+        catch (Exception exception) when (exception is IOException || exception is UnauthorizedAccessException)
+        {
+            DebugLog.Write(LogChannel.InferenceDebug,
+                "OpenLogFiles: a log file could not be opened after " + _openLogFiles.Count
+                + " files were opened, closing them: " + exception.Message, LogLevel.Error);
+            CloseLogFiles();
+            return false;
+        }
+
+        foreach (OpenLogFile logFile in _openLogFiles)
+        {
+            DebugLog.AddHandler(logFile.Sink, logFile.Handler);
+        }
+
+        DebugLog.Write(LogChannel.InferenceDebug,
+            "OpenLogFiles: " + _openLogFiles.Count + " log files open and handlers registered",
+            LogLevel.Trace);
+        return true;
+    }
+
+    ///////////////////////////////////////////////////////////////////////////////////////////
+    // CloseLogFiles
+    //
+    // Removes the handler of every open log file from its sink and closes the file.  Does
+    // nothing when no log file is open.
+    ///////////////////////////////////////////////////////////////////////////////////////////
+    private void CloseLogFiles()
+    {
+        if (_openLogFiles.Count == 0)
+        {
+            DebugLog.Write(LogChannel.InferenceDebug,
+                "CloseLogFiles: no log files are open, nothing to do", LogLevel.Trace);
+            return;
+        }
+
+        DebugLog.Write(LogChannel.InferenceDebug,
+            "CloseLogFiles: closing " + _openLogFiles.Count + " log files", LogLevel.Trace);
+
+        uint closedCount = 0;
+
+        foreach (OpenLogFile logFile in _openLogFiles)
+        {
+            DebugLog.RemoveHandler(logFile.Sink, logFile.Handler);
+            logFile.Handler.Shutdown();
+            closedCount++;
+        }
+
+        _openLogFiles.Clear();
+
+        DebugLog.Write(LogChannel.InferenceDebug,
+            "CloseLogFiles: " + closedCount + " log files closed, list emptied", LogLevel.Trace);
     }
 
     private void RestoreLastPatchLevel()
@@ -765,7 +864,9 @@ public partial class MainWindow : Window
     // StatusDatabase_MouseLeftButtonUp
     //
     // Toggles whether world data may be written to the database, and updates the database
-    // status text to show the new state.
+    // status text to show the new state.  Switching to writable opens the log files first, and
+    // leaves the state unchanged when they cannot be opened.  Switching to read-only closes
+    // the log files.
     //
     // sender:  The status item that raised the event.
     // e:       Event arguments.
@@ -773,19 +874,33 @@ public partial class MainWindow : Window
     private void StatusDatabase_MouseLeftButtonUp(object sender, System.Windows.Input.MouseButtonEventArgs e)
     {
         bool enable = !Glass.Data.Database.WorldWritesEnabled;
-        Glass.Data.Database.WorldWritesEnabled = enable;
 
         if (enable)
         {
+            if (OpenLogFiles() == false)
+            {
+                DebugLog.Write(LogChannel.InferenceDebug,
+                    "StatusDatabase_MouseLeftButtonUp: log files could not be opened, status left at '"
+                    + StatusDatabase.Text + "'", LogLevel.Error);
+                return;
+            }
+
+            Glass.Data.Database.WorldWritesEnabled = true;
             StatusDatabase.Text = "Writable";
+
+            DebugLog.Write(LogChannel.InferenceDebug, "StatusDatabase_MouseLeftButtonUp: status set to '"
+                + StatusDatabase.Text + "', log files open", LogLevel.Trace);
         }
         else
         {
+            Glass.Data.Database.WorldWritesEnabled = false;
             StatusDatabase.Text = "Read-only";
-        }
 
-        DebugLog.Write(LogChannel.InferenceDebug, "StatusDatabase_MouseLeftButtonUp: status set to '"
-            + StatusDatabase.Text + "'", LogLevel.Trace);
+            DebugLog.Write(LogChannel.InferenceDebug, "StatusDatabase_MouseLeftButtonUp: status set to '"
+                + StatusDatabase.Text + "', closing log files", LogLevel.Trace);
+
+            CloseLogFiles();
+        }
     }
 
     ///////////////////////////////////////////////////////////////////////////////////////////

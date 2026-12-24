@@ -15,6 +15,7 @@ namespace Glass.Agents.Healing;
 // NetLossRate:  The HP lost per second, after healing and regeneration.  Negative when the ward is gaining HP.
 // Attackers:    The number of attackers whose last damage to the ward is recent.
 // HealerName:   The name of the ward's assigned healer, or empty when it has none.
+// DamageTaken:  The sum of every drop in HP seen for the ward since it became a ward.
 //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 public sealed record WardSummary(EntityId Ward, string Name, long CurrentHp, ulong MaxHp, double NetLossRate,
-    uint Attackers, string HealerName);
+    uint Attackers, string HealerName, ulong DamageTaken);

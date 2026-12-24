@@ -314,7 +314,7 @@ public class HealingCoordinator
 
             uint attackers = watch.ActiveAttackers(now, AttackerIdleLimit, _summaryAttackers);
             summaries.Add(new WardSummary(watch.Ward, name, currentHp, maxHp, watch.NetLossRate, attackers,
-                healerName));
+                healerName, watch.DamageTaken));
         }
 
         _summaryWatches.Clear();

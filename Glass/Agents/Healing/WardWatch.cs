@@ -28,6 +28,7 @@ public class WardWatch
     private long _lastHp = 0;
     private DateTime _lastSampleTime;
     private double _netLossRate = 0.0;
+    private ulong _damageTaken = 0;         // sum of every drop in HP seen in the samples
 
     private readonly List<long> _thresholds = new List<long>();
     private readonly Dictionary<EntityId, DateTime> _lastDamageByAttacker = new Dictionary<EntityId, DateTime>();
@@ -71,6 +72,23 @@ public class WardWatch
     }
 
     //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+    // DamageTaken
+    //
+    // The sum of every drop in HP seen in the ward's samples since the watch was created.  Gains in HP do not
+    // reduce it.
+    //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+    public ulong DamageTaken
+    {
+        get
+        {
+            lock (_lock)
+            {
+                return _damageTaken;
+            }
+        }
+    }
+
+    //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
     // Sample
     //
     // Records the ward's current HP.  The first sample only sets the baseline.  Otherwise the HP lost per second since the
@@ -92,9 +110,15 @@ public class WardWatch
         bool outOfOrder = false;
         DateTime newSampleTime = time;
         double newRate = _netLossRate;
+        ulong newDamageTaken = _damageTaken;
 
         if (!baseline)
         {
+            if (currentHp < _lastHp)
+            {
+                newDamageTaken = _damageTaken + (ulong)(_lastHp - currentHp);
+            }
+
             double elapsed = (time - _lastSampleTime).TotalSeconds;
             if (elapsed > 0.0)
             {
@@ -115,6 +139,7 @@ public class WardWatch
             _lastHp = currentHp;
             _lastSampleTime = newSampleTime;
             _netLossRate = newRate;
+            _damageTaken = newDamageTaken;
 
             while (_thresholds.Count > 0 && currentHp <= _thresholds[0])
             {
