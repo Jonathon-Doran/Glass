@@ -609,9 +609,12 @@ public partial class MainWindow : Window
                 }
             case "face":
                 {
+                    const uint DefaultHeadingWaitMilliseconds = 1500;   // heading wait used when the command gives none
+
                     if (parts.Length < 2)
                     {
-                        DebugLog.Write(LogChannel.Console, "Usage: /face <character name>", LogLevel.Info);
+                        DebugLog.Write(LogChannel.Console, "Usage: /face <character name> [heading wait ms]",
+                            LogLevel.Info);
                         break;
                     }
 
@@ -622,7 +625,21 @@ public partial class MainWindow : Window
                         break;
                     }
 
-                    TurnToFaceTarget(character);
+                    uint headingWaitMilliseconds = DefaultHeadingWaitMilliseconds;
+                    if (parts.Length >= 3)
+                    {
+                        if (uint.TryParse(parts[2], out headingWaitMilliseconds) == false)
+                        {
+                            DebugLog.Write(LogChannel.Console, "face: '" + parts[2]
+                                + "' is not a heading wait in milliseconds.  Usage: /face <character name> [heading wait ms]",
+                                LogLevel.Info);
+                            break;
+                        }
+                    }
+
+                    DebugLog.Write(LogChannel.General, "MainWindow.HandleLocalCommand: face for " + character.Name
+                        + " with heading wait " + headingWaitMilliseconds + " ms.", LogLevel.Trace);
+                    TurnToFaceTarget(character, headingWaitMilliseconds);
                     break;
                 }
             case "loct":
@@ -663,7 +680,7 @@ public partial class MainWindow : Window
         DebugLog.Write(LogChannel.Console, "recommendheals <name>:  recommend heal spells for a character's loadout", LogLevel.Info);
         DebugLog.Write(LogChannel.Console, "ignore <name>:  the healing agent ignores a character (not a ward, not a healer)", LogLevel.Info);
         DebugLog.Write(LogChannel.Console, "unignore <name>:  the healing agent stops ignoring a character", LogLevel.Info);
-        DebugLog.Write(LogChannel.Console, "face <name>:  turn a character once to face its current target", LogLevel.Info);
+        DebugLog.Write(LogChannel.Console, "face <name> [heading wait ms]:  turn a character to face its current target, waiting that long after each turn (default 1500)", LogLevel.Info);
         DebugLog.Write(LogChannel.Console, "loct:  print the position and heading stored for the current character's target", LogLevel.Info);
         DebugLog.Write(LogChannel.Console, "turntest <name>:  hold the turn-left key for a series of lengths and print the degrees turned", LogLevel.Info);
     }
@@ -1504,14 +1521,14 @@ public partial class MainWindow : Window
     // turns has been made.  Each turn takes the shorter direction.  Progress is written to the console.
     //
     // character:  The character to turn.
+    // headingWaitMilliseconds:  Milliseconds to wait after a turn key is released before the heading is read.
     //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-    private void TurnToFaceTarget(Character character)
+    private void TurnToFaceTarget(Character character, uint headingWaitMilliseconds)
     {
         const float HeadingFacingPositiveY = 0.0f;      // heading of a character facing along positive y
         const float HeadingSignTowardPositiveX = 1.0f;  // +1 when heading rises as the facing swings toward positive x
         const float HeadingSignOfLeftTurn = 1.0f;       // +1 when a left turn raises the heading
         const float FacingToleranceDegrees = 2.0f;      // a heading this close to the bearing counts as facing
-        const int HeadingWaitMs = 500;                  // wait after a key release before the heading is read
         const uint MaximumTurns = 6;                    // turns made before giving up
         const string TurnLeftKey = "Left";              // key that turns the character left
         const string TurnRightKey = "Right";            // key that turns the character right
@@ -1523,6 +1540,8 @@ public partial class MainWindow : Window
         }
 
         string sessionName = "is" + character.AccountId;
+        DebugLog.Write(LogChannel.Console, "face: starting for " + character.Name + " in session " + sessionName
+            + ", heading wait " + headingWaitMilliseconds + " ms.", LogLevel.Info);
 
         Task.Run(() =>
         {
@@ -1651,9 +1670,9 @@ public partial class MainWindow : Window
                     }
 
                     DebugLog.Write(LogChannel.Console, "MainWindow.TurnToFaceTarget: " + turnKey + " released in "
-                        + sessionName + " after " + holdMilliseconds + " ms, waiting " + HeadingWaitMs + " ms.",
-                        LogLevel.Trace);
-                    Thread.Sleep(HeadingWaitMs);
+                        + sessionName + " after " + holdMilliseconds + " ms, waiting " + headingWaitMilliseconds
+                        + " ms.", LogLevel.Trace);
+                    Thread.Sleep((int)headingWaitMilliseconds);
                 }
             }
             catch (Exception exception)
@@ -1764,21 +1783,17 @@ public partial class MainWindow : Window
     //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
     // RunTurnTest
     //
-    // Measures how far a character turns for a series of key hold lengths.  For each hold length a marker is typed
-    // into the character's client as a guild chat line, the turn-left key is held for that length and released, and
-    // after a fixed wait the change in the character's stored heading is written to the console.  The holds run in
-    // a background task.
+    // Measures how far a character turns for a series of key hold lengths, longest first.  For each hold length
+    // the turn-left key is held for that length and released, and after a fixed wait the change in the
+    // character's stored heading is written to the console.  The holds run in a background task.
     //
     // character:  The character to turn.
     //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
     private void RunTurnTest(Character character)
     {
         const string TurnLeftKey = "Left";          // key that turns the character left
-        const string EnterKey = "Enter";            // key that sends the typed marker
-        const uint MarkerTypeDelayBaseMs = 20;      // base delay after each typed marker character
-        const int MarkerWaitMs = 2000;              // time allowed for the marker to be typed and sent
         const int HeadingWaitMs = 1500;             // time allowed after the release for the heading to arrive
-        uint[] holdLengthsMs = { 50, 100, 150, 200, 250, 300, 400, 500, 750, 1000 };
+        uint[] holdLengthsMs = { 1000, 750, 500, 400, 300, 250, 200, 150, 100, 50 };
 
         if (character.Heading.HasValue == false)
         {
@@ -1797,13 +1812,6 @@ public partial class MainWindow : Window
             {
                 foreach (uint holdLengthMs in holdLengthsMs)
                 {
-                    string marker = "/gu  hold " + holdLengthMs;
-                    SessionKeyboard.Type(sessionName, marker, MarkerTypeDelayBaseMs);
-                    SessionKeyboard.Press(sessionName, EnterKey);
-                    DebugLog.Write(LogChannel.Console, "MainWindow.RunTurnTest: marker sent to " + sessionName
-                        + " for hold " + holdLengthMs + " ms, waiting " + MarkerWaitMs + " ms.", LogLevel.Trace);
-                    Thread.Sleep(MarkerWaitMs);
-
                     float? headingBefore = character.Heading;
                     if (headingBefore.HasValue == false)
                     {
