@@ -95,33 +95,12 @@ public class Character : Entity
     ///////////////////////////////////////////////////////////////////////////////////////////////
     public IReadOnlyList<AAId> OwnedAAs => _ownedAAs;
 
-    ///////////////////////////////////////////////////////////////////////////////////////////////
-    // _wornBonuses
-    //
-    // The bonus totals of every worn item, as of the last recalculation.
-    ///////////////////////////////////////////////////////////////////////////////////////////////
     private StatBonuses _wornBonuses = new StatBonuses();
+    public StatBonuses WornBonuses => _wornBonuses;                         // sum of worn effect bonuses
 
-    ///////////////////////////////////////////////////////////////////////////////////////////////
-    // WornBonuses
-    //
-    // The bonus totals of every item worn by this character, as of the last recalculation.
-    ///////////////////////////////////////////////////////////////////////////////////////////////
-    public StatBonuses WornBonuses => _wornBonuses;
+    public DatabaseId DatabaseId { get; set; }                              // Glass' database key, unrelated to EQ IDs
 
-    ///////////////////////////////////////////////////////////////////////////////////////////////
-    // CharacterId
-    //
-    // Our database key for this character, unrelated to the EQ IDs.
-    ///////////////////////////////////////////////////////////////////////////////////////////////
-    public DatabaseId DatabaseId { get; set; }
-
-    ///////////////////////////////////////////////////////////////////////////////////////////////
-    // PersistentId
-    //
-    // The server's persistent id for this character, unchanged across zones and sessions.
-    ///////////////////////////////////////////////////////////////////////////////////////////////
-    public CharacterId CharacterId { get; set; } = CharacterId.None;
+    public CharacterId CharacterId { get; set; } = CharacterId.None;        // the server's character ID
 
     public EQClass Class { get; set; }
     public EQRace? Race { get; set; }
@@ -152,6 +131,7 @@ public class Character : Entity
     public float? ZPos { get; set; }
     public float? Heading { get; set; }         // in degrees
     public EntityId TargetId { get; set; } = EntityId.None;     // the entity this character has targeted; None when there is no target
+    public float? RunSpeed { get; set; }        // run speed; null until one arrives
 
     public SpellId[] SpellBook { get; set; } = Array.Empty<SpellId>();
     public SpellId[] SpellGems { get; set; } = Array.Empty<SpellId>();

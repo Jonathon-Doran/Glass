@@ -151,25 +151,39 @@ public class FocusTracker
     // Looks up the new foreground HWND in SessionRegistry.
     // Updates ActiveSession if an EQ session is found, otherwise retains the last known session.
     // Raises SessionActivated when a new EQ session gains focus.
+    // Writes the window handle and the outcome to the Glass console.
+    //
+    // hwnd:  The handle of the window that became the foreground window.
+    //
+    // The other parameters are supplied by Windows and are not used.
     //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
     private void OnWinEvent(IntPtr hWinEventHook, uint eventType, IntPtr hwnd,
         int idObject, int idChild, uint dwEventThread, uint dwmsEventTime)
     {
+        string handleText = "0x" + hwnd.ToString("X");
+        string currentText = ActiveSession ?? "none";
         string? session = GlassContext.SessionRegistry.FindSessionByHwnd(hwnd);
 
         // Not an EQ window, so returning and leaving the previously current session marked as current
         if (session == null)
         {
+            DebugLog.Write(LogChannel.Console, "FocusTracker.OnWinEvent: foreground window " + handleText
+                + " belongs to no session, current session stays " + currentText + ".", LogLevel.Info);
             return;
         }
 
         // This session is currently the active session.  Can happen if focus switches to non-eq window and back
         if (session == ActiveSession)
         {
+            DebugLog.Write(LogChannel.Console, "FocusTracker.OnWinEvent: foreground window " + handleText
+                + " belongs to " + session + ", which is already the current session.", LogLevel.Info);
             return;
         }
 
         ActiveSession = session;
+        DebugLog.Write(LogChannel.Console, "FocusTracker.OnWinEvent: foreground window " + handleText
+            + " belongs to " + session + ", current session changed from " + currentText + " to " + session + ".",
+            LogLevel.Info);
 
         SessionActivated?.Invoke(session);
     }

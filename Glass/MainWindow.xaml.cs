@@ -12,6 +12,7 @@ using Glass.Input;
 using Glass.Network.Capture;
 using Glass.Network.Protocol;
 using Glass.World;
+using System.Diagnostics;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Windows;
@@ -664,6 +665,37 @@ public partial class MainWindow : Window
                     RunTurnTest(character);
                     break;
                 }
+            case "runtest":
+                {
+                    if (parts.Length < 3)
+                    {
+                        DebugLog.Write(LogChannel.Console, "Usage: /runtest <character name> <hold ms>",
+                            LogLevel.Info);
+                        break;
+                    }
+
+                    Character? character = CharacterRepository.Instance.GetByName(parts[1]);
+                    if (character == null)
+                    {
+                        DebugLog.Write(LogChannel.Console, "runtest: No character named '" + parts[1] + "'.",
+                            LogLevel.Info);
+                        break;
+                    }
+
+                    uint holdMilliseconds;
+                    if ((uint.TryParse(parts[2], out holdMilliseconds) == false) || (holdMilliseconds == 0))
+                    {
+                        DebugLog.Write(LogChannel.Console, "runtest: '" + parts[2]
+                            + "' is not a hold length in milliseconds.  Usage: /runtest <character name> <hold ms>",
+                            LogLevel.Info);
+                        break;
+                    }
+
+                    DebugLog.Write(LogChannel.General, "MainWindow.HandleLocalCommand: runtest for " + character.Name
+                        + " with hold " + holdMilliseconds + " ms.", LogLevel.Trace);
+                    RunRunTest(character, holdMilliseconds);
+                    break;
+                }
             default:
                 DebugLog.Write(LogChannel.Console, $"Unknown command: {parts[0]}", LogLevel.Info);
                 ShowLocalCommandUsage();
@@ -683,6 +715,7 @@ public partial class MainWindow : Window
         DebugLog.Write(LogChannel.Console, "face <name> [heading wait ms]:  turn a character to face its current target, waiting that long after each turn (default 1500)", LogLevel.Info);
         DebugLog.Write(LogChannel.Console, "loct:  print the position and heading stored for the current character's target", LogLevel.Info);
         DebugLog.Write(LogChannel.Console, "turntest <name>:  hold the turn-left key for a series of lengths and print the degrees turned", LogLevel.Info);
+        DebugLog.Write(LogChannel.Console, "runtest <name> <hold ms>:  hold the forward key for that long and print the position updates and distance", LogLevel.Info);
     }
 
     //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -1868,6 +1901,150 @@ public partial class MainWindow : Window
             {
                 DebugLog.Write(LogChannel.Console, "turntest: stopped for " + character.Name + ", "
                     + exception.GetType().Name + ": " + exception.Message, LogLevel.Error);
+            }
+        });
+    }
+
+    //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+    // RunSample
+    //
+    // One position update seen during a run test.
+    //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+    private struct RunSample
+    {
+        public uint ElapsedMilliseconds;    // time since the forward key was pressed
+        public float X;                     // x coordinate reported
+        public float Y;                     // y coordinate reported
+    }
+
+    //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+    // RunRunTest
+    //
+    // Holds the forward key for one length of time in a background task and writes each position update seen,
+    // with its time, and a summary to the console.
+    //
+    // character:         The character to run.
+    // holdMilliseconds:  How long the forward key is held.
+    //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+    private void RunRunTest(Character character, uint holdMilliseconds)
+    {
+        const string ForwardKey = "Up";         // key that runs the character forward
+        const int PositionWaitMs = 1500;        // wait after the release for the last position update
+
+        if ((character.XPos.HasValue == false) || (character.YPos.HasValue == false))
+        {
+            DebugLog.Write(LogChannel.Console, "runtest: " + character.Name + " has no position stored.",
+                LogLevel.Info);
+            return;
+        }
+
+        if (character.EntityId.Exists == false)
+        {
+            DebugLog.Write(LogChannel.Console, "runtest: " + character.Name
+                + " has no entity id, its position updates cannot be followed.", LogLevel.Info);
+            return;
+        }
+
+        string sessionName = "is" + character.AccountId;
+        float startX = character.XPos.Value;
+        float startY = character.YPos.Value;
+        string runSpeedText = "not stored";
+        if (character.RunSpeed.HasValue)
+        {
+            runSpeedText = character.RunSpeed.Value.ToString("F2");
+        }
+
+        DebugLog.Write(LogChannel.Console, "runtest: starting for " + character.Name + " in session " + sessionName
+            + ", hold " + holdMilliseconds + " ms, run speed value " + runSpeedText + ".", LogLevel.Info);
+
+        Task.Run(() =>
+        {
+            List<RunSample> samples = new List<RunSample>();
+            object samplesLock = new object();
+            Stopwatch stopwatch = new Stopwatch();
+            Action<SignalPositionChanged> onPositionChanged = (SignalPositionChanged signal) =>
+            {
+                if (signal.EntityId.Equals(character.EntityId) == false)
+                {
+                    return;
+                }
+
+                RunSample sample = new RunSample();
+                sample.ElapsedMilliseconds = (uint)stopwatch.ElapsedMilliseconds;
+                sample.X = signal.Position.X;
+                sample.Y = signal.Position.Y;
+                lock (samplesLock)
+                {
+                    samples.Add(sample);
+                }
+            };
+
+            try
+            {
+                GlassContext.SignalBus.Subscribe<SignalPositionChanged>(onPositionChanged);
+                stopwatch.Start();
+                SessionKeyboard.Hold(sessionName, ForwardKey);
+                try
+                {
+                    Thread.Sleep((int)holdMilliseconds);
+                }
+                finally
+                {
+                    SessionKeyboard.Release(sessionName, ForwardKey);
+                }
+
+                uint releaseMilliseconds = (uint)stopwatch.ElapsedMilliseconds;
+                DebugLog.Write(LogChannel.Console, "MainWindow.RunRunTest: " + ForwardKey + " released in "
+                    + sessionName + " at +" + releaseMilliseconds + " ms, waiting " + PositionWaitMs + " ms.",
+                    LogLevel.Trace);
+                Thread.Sleep(PositionWaitMs);
+
+                List<RunSample> collected;
+                lock (samplesLock)
+                {
+                    collected = new List<RunSample>(samples);
+                }
+
+                float distance = 0.0f;
+                for (int index = 0; index < collected.Count; index++)
+                {
+                    RunSample sample = collected[index];
+                    float deltaX = sample.X - startX;
+                    float deltaY = sample.Y - startY;
+                    distance = MathF.Sqrt((deltaX * deltaX) + (deltaY * deltaY));
+                    DebugLog.Write(LogChannel.Console, "runtest: " + character.Name + " update " + (index + 1)
+                        + " at +" + sample.ElapsedMilliseconds + " ms, " + distance.ToString("F1")
+                        + " units from the start.", LogLevel.Info);
+                }
+
+                if (collected.Count == 0)
+                {
+                    DebugLog.Write(LogChannel.Console, "runtest: " + character.Name + " hold " + holdMilliseconds
+                        + " ms, no position updates seen.", LogLevel.Info);
+                }
+                else
+                {
+                    RunSample first = collected[0];
+                    RunSample last = collected[collected.Count - 1];
+                    float unitsPerSecond = distance / (holdMilliseconds / 1000.0f);
+                    int lastAfterReleaseMs = (int)last.ElapsedMilliseconds - (int)releaseMilliseconds;
+                    DebugLog.Write(LogChannel.Console, "runtest: " + character.Name + " hold " + holdMilliseconds
+                        + " ms, moved " + distance.ToString("F1") + " units, " + unitsPerSecond.ToString("F1")
+                        + " units per second, " + collected.Count + " updates, first at +"
+                        + first.ElapsedMilliseconds + " ms, last at +" + last.ElapsedMilliseconds + " ms ("
+                        + lastAfterReleaseMs + " ms after the release).", LogLevel.Info);
+                }
+
+                DebugLog.Write(LogChannel.Console, "runtest: finished for " + character.Name + ".", LogLevel.Info);
+            }
+            catch (Exception exception)
+            {
+                DebugLog.Write(LogChannel.Console, "runtest: stopped for " + character.Name + ", "
+                    + exception.GetType().Name + ": " + exception.Message, LogLevel.Error);
+            }
+            finally
+            {
+                GlassContext.SignalBus.Unsubscribe<SignalPositionChanged>(onPositionChanged);
             }
         });
     }

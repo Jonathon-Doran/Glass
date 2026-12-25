@@ -280,6 +280,7 @@ public class HandleZoneEntry_Z2C : OpcodeHandler
         uint NumQuads;
         string lastName;
         uint ownerId;
+        float runSpeed = 0.0f;
         float xPos = 0.0f;
         float yPos = 0.0f;
         float zPos = 0.0f;
@@ -317,6 +318,7 @@ public class HandleZoneEntry_Z2C : OpcodeHandler
             yPos = _extractor.GetFloatAt(_yPosition_Slot);
             zPos = _extractor.GetFloatAt(_zPosition_Slot);
 
+            runSpeed = _extractor.GetFloatAt(_runSpeed_Slot);
             uint petOwner = _extractor.GetUIntAt(_petOwner_Slot);
             uint mercenaryOwner = _extractor.GetUIntAt(_mercenaryOwner_Slot);
             uint bitmap = _extractor.GetUIntAt(_bitmap_Slot);
@@ -458,6 +460,8 @@ public class HandleZoneEntry_Z2C : OpcodeHandler
                     + "'; not placed.", defaultLoglevel);
                 return;
             }
+
+            character.RunSpeed = runSpeed;
 
             uint zoneEntryCount = metadata.Session.CountOwnZoneEntry();
             if (zoneEntryCount == 2)
