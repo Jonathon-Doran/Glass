@@ -95,6 +95,9 @@ public class HandleZoneEntry_Z2C : OpcodeHandler
     private readonly SlotId _appearance_6_Slot;
     private readonly SlotId _appearance_7_Slot;
     private readonly SlotId _appearance_8_Slot;
+    private readonly SlotId _xPosition_Slot;
+    private readonly SlotId _yPosition_Slot;
+    private readonly SlotId _zPosition_Slot;
     private readonly SlotId _24ByteBlock_Slot;
     private readonly SlotId _titlePrefix_Slot;
     private readonly SlotId _titleSuffix_Slot;
@@ -204,6 +207,9 @@ public class HandleZoneEntry_Z2C : OpcodeHandler
         _appearance_6_Slot = _registry.IndexOfField(_collectionHandle, "AppearanceSlot_6");
         _appearance_7_Slot = _registry.IndexOfField(_collectionHandle, "AppearanceSlot_7");
         _appearance_8_Slot = _registry.IndexOfField(_collectionHandle, "AppearanceSlot_8");
+        _xPosition_Slot = _registry.IndexOfField(_collectionHandle, "X_Position");
+        _yPosition_Slot = _registry.IndexOfField(_collectionHandle, "Y_Position");
+        _zPosition_Slot = _registry.IndexOfField(_collectionHandle, "Z_Position");
         _24ByteBlock_Slot = _registry.IndexOfField(_collectionHandle, "24ByteBlock");
         _titlePrefix_Slot = _registry.IndexOfField(_collectionHandle, "Title_Prefix");
         _titleSuffix_Slot = _registry.IndexOfField(_collectionHandle, "Title_Suffix");
@@ -274,6 +280,9 @@ public class HandleZoneEntry_Z2C : OpcodeHandler
         uint NumQuads;
         string lastName;
         uint ownerId;
+        float xPos = 0.0f;
+        float yPos = 0.0f;
+        float zPos = 0.0f;
         EntityType companionType = EntityType.None;
 
         ZoneId zoneId = metadata.Session.ZoneId;
@@ -304,6 +313,10 @@ public class HandleZoneEntry_Z2C : OpcodeHandler
             unknown23A = _extractor.GetUIntAt(_unknown_23A_Slot);
             NumQuads = _extractor.GetUIntAt(_numQuads_Slot);
             lastName = _extractor.GetStringAt(_lastname_Slot, data);
+            xPos = _extractor.GetFloatAt(_xPosition_Slot);
+            yPos = _extractor.GetFloatAt(_yPosition_Slot);
+            zPos = _extractor.GetFloatAt(_zPosition_Slot);
+
             uint petOwner = _extractor.GetUIntAt(_petOwner_Slot);
             uint mercenaryOwner = _extractor.GetUIntAt(_mercenaryOwner_Slot);
             uint bitmap = _extractor.GetUIntAt(_bitmap_Slot);
@@ -565,6 +578,10 @@ public class HandleZoneEntry_Z2C : OpcodeHandler
         spawn.Class = mobClass;
         spawn.LastName = lastName;
         spawn.OwnerId = ownerId;
+        spawn.X = xPos;
+        spawn.Y = yPos;
+        spawn.Z = zPos;
+        spawn.UpdatePosition(new Position(xPos, yPos, zPos));
     }
 
     ///////////////////////////////////////////////////////////////////////////////////////////////
@@ -790,6 +807,11 @@ public class HandleZoneEntry_Z2C : OpcodeHandler
             spawnName = ZoneRepository.Instance.LookupSpawnName(zoneId, spawnId);
 
             string name = FieldNodes.AddStringNode(_extractor, _name_Slot, data, "Name", root);
+
+            float xPos = _extractor.GetFloatAt(_xPosition_Slot);
+            float yPos = _extractor.GetFloatAt(_yPosition_Slot);
+            float zPos = _extractor.GetFloatAt(_zPosition_Slot);
+
             FieldNodes.AddStringNode(_extractor, _lastname_Slot, data, "Lastname", root);
             FieldNodes.AddUIntNode(_extractor, _level_Slot, "Level", root, "D");
 
@@ -800,6 +822,8 @@ public class HandleZoneEntry_Z2C : OpcodeHandler
                     spawnId + ", 0x" + spawnId.Value.ToString("X4") + ")", root);
             FieldNodes.AddUInt64Node(_extractor, _characterId_Slot, "Character ID", root, "X");
             FieldNodes.AddUInt64Node(_extractor, _guildID_Slot, "Guild ID", root);
+            FieldNodes.AddLabeledNode(_extractor, _xPosition_Slot, "Position: (" + xPos.ToString("F2") +
+                "," + yPos.ToString("F2") + "," + zPos.ToString("F2") + ")", root);
             FieldNodes.AddFloatNode(_extractor, _spawnSize_Slot, "Spawn Size", root, "F2");
             FieldNodes.AddFloatNode(_extractor, _walkSpeed_Slot, "Walk Speed", root, "F2");
             FieldNodes.AddFloatNode(_extractor, _runSpeed_Slot, "Run Speed", root, "F2");

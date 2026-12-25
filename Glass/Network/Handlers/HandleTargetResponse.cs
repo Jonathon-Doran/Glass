@@ -1,9 +1,11 @@
 ﻿using Glass.Core;
 using Glass.Core.Logging;
 using Glass.Data.Models;
+using Glass.Data.Reference;
 using Glass.Data.Repositories;
 using Glass.Network.Protocol;
 using Glass.Network.Protocol.Fields;
+using Glass.World;
 using System;
 using System.Buffers.Binary;
 using System.Security.Policy;
@@ -59,32 +61,33 @@ public class HandleTargetResponse : OpcodeHandler
     {
         switch (metadata.Channel)
         {
-            case SoeConstants.StreamId.StreamClientToZone:
-                HandleClientToZone(data, metadata);
+            case SoeConstants.StreamId.StreamZoneToClient:
+                HandleZoneToClient(data, metadata);
                 break;
         }
     }
 
     ///////////////////////////////////////////////////////////////////////////////////////////////
-    // HandleClientToZone
+    // HandleZoneToClient
     //
-    // Processes client-to-zone traffic
+    // Reads the spawn id from a target response.  Nothing is stored.
     //
     // data:      The application payload
-    // metadata:  Packet metadata (timestamp, source/dest)
+    // metadata:  Packet metadata, carrying the receiving character
     ///////////////////////////////////////////////////////////////////////////////////////////////
-    private void HandleClientToZone(ReadOnlySpan<byte> data, PacketMetadata metadata)
+
+    private void HandleZoneToClient(ReadOnlySpan<byte> data, PacketMetadata metadata)
     {
         Character? character = metadata.Character;
 
         if (character == null)
         {
-            DebugLog.Write(LogChannel.Opcodes, "TargetResponse: metadata cannot be "
-                + "mapped to a character.  Dropping mob data.", LogLevel.Warn);
+            DebugLog.Write(LogChannel.Opcodes, _opcodeName + ".HandleZoneToClient: message " + metadata.MessageId
+                + " cannot be mapped to a character; target not stored", LogLevel.Warn);
             return;
         }
 
-        uint spawnId;
+        SpawnId spawnId;
 
         try
         {
@@ -92,17 +95,21 @@ public class HandleTargetResponse : OpcodeHandler
 
             if (!rootGate.Exists)
             {
-                DebugLog.Write(LogChannel.Opcodes, "HandleTargetResponse:  No RootGate", LogLevel.Error);
+                DebugLog.Write(LogChannel.Opcodes, _opcodeName + ".HandleZoneToClient: message " + metadata.MessageId
+                    + " to '" + character.Name + "' has no root gate; target not stored", LogLevel.Error);
                 return;
             }
 
-            spawnId = _extractor.GetUIntAt(_spawnIdSlot);
-            uint hpPercent = _extractor.GetUIntAt(_hpPercentSlot);
+            spawnId = (SpawnId) _extractor.GetUIntAt(_spawnIdSlot);
         }
         finally
         {
             _extractor.Release();
         }
+
+        DebugLog.Write(LogChannel.Opcodes, _opcodeName + ".HandleZoneToClient: '" + character.Name
+            + "' received a response naming spawnId=" + spawnId + " (0x" + spawnId.Value.ToString("X4")
+            + "); target not changed by a response", LogLevel.Trace);
     }
 
     ///////////////////////////////////////////////////////////////////////////////////////////////
@@ -122,11 +129,12 @@ public class HandleTargetResponse : OpcodeHandler
 
         FieldDisplayNode root = new FieldDisplayNode();
         string targetName;
+        SpawnId spawnId;
 
         try
         {
             GateHandle rootGate = _extractor.Extract(_top_level_gate, data);
-            SpawnId spawnId = (SpawnId) _extractor.GetUIntAt(_spawnIdSlot);
+            spawnId = (SpawnId) _extractor.GetUIntAt(_spawnIdSlot);
             targetName = ZoneRepository.Instance.LookupSpawnName(zoneId, spawnId);
 
             FieldNodes.AddLabeledNode(_extractor, _spawnIdSlot, "Spawn: " + targetName + " (" +
@@ -139,7 +147,15 @@ public class HandleTargetResponse : OpcodeHandler
             _extractor.Release();
         }
 
-        root.Text = "Target (" + targetName + ")";
+        if (spawnId == 0x0000)
+        {
+            root.Text = metadata.CharacterName + " clears target";
+        }
+        else
+        {
+            root.Text = metadata.CharacterName + " targets " + targetName;
+        }
+
         return root;
     }
 }

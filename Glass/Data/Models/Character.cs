@@ -151,6 +151,7 @@ public class Character : Entity
     public float? YPos { get; set; }
     public float? ZPos { get; set; }
     public float? Heading { get; set; }         // in degrees
+    public EntityId TargetId { get; set; } = EntityId.None;     // the entity this character has targeted; None when there is no target
 
     public SpellId[] SpellBook { get; set; } = Array.Empty<SpellId>();
     public SpellId[] SpellGems { get; set; } = Array.Empty<SpellId>();

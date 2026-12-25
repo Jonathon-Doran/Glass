@@ -124,7 +124,7 @@ public class HandleClientUpdate : OpcodeHandler
                 uint sequence = extractor.GetUIntAt(_sequenceSlot);
 
                 // Note on heading:  measured as 160-degrees per second to within 0.2%.  One degree is 6.25ms of keypress.  
-                float heading = extractor.GetUIntAt(_headingSlot) / 8192.0f * 360.0f;
+                float heading = extractor.GetUIntAt(_headingSlot) / 2048.0f * 360.0f;
 
                 Character character = metadata.Character;
                 bool positionChanged;
@@ -219,10 +219,8 @@ public class HandleClientUpdate : OpcodeHandler
             float ZPos = _extractor.GetFloatAt(_zPosSlot);
             uint sequence = _extractor.GetUIntAt(_sequenceSlot);
             SpawnId playerId = (SpawnId) _extractor.GetUIntAt(_playerIdSlot);
-            uint width = _extractor.GetBitLengthOf(_headingSlot);
-            float divisor = (1 << (int) width);
             // Note on heading:  measured as 160-degrees per second to within 0.2%.  One degree is 6.25ms of keypress.  
-            float Heading = ((float) _extractor.GetUIntAt(_headingSlot) / divisor) * 360.0f;
+            float Heading = ((float)_extractor.GetUIntAt(_headingSlot) / 2048.0f) * 360.0f;
             characterName = ZoneRepository.Instance.LookupSpawnName(zoneId, playerId);
 
             FieldNodes.AddLabeledNode(_extractor, _playerIdSlot, "Character: " + characterName + " (" +

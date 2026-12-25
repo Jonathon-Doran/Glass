@@ -4,6 +4,7 @@ using Glass.Data.Models;
 using Glass.Data.Repositories;
 using Glass.Network.Protocol;
 using Glass.Network.Protocol.Fields;
+using Glass.World;
 using System;
 using System.Buffers.Binary;
 using System.Security.Policy;
@@ -65,33 +66,78 @@ public class HandleTargetRequest : OpcodeHandler
     ///////////////////////////////////////////////////////////////////////////////////////////////
     // HandleClientToZone
     //
-    // Processes client-to-zone traffic
+    // Sets the target of the character that sent a target request.  A spawn id of zero clears the
+    // target.  Any other spawn id is looked up in the session's zone, and the target is set to None
+    // when the message has no session or the spawn id matches no entity.
     //
     // data:      The application payload
-    // metadata:  Packet metadata (timestamp, source/dest)
+    // metadata:  Packet metadata, carrying the session and the sending character
     ///////////////////////////////////////////////////////////////////////////////////////////////
     private void HandleClientToZone(ReadOnlySpan<byte> data, PacketMetadata metadata)
     {
+        const uint ClearTargetSpawnId = 0;      // the spawn id a request carries when the target is cleared
+
         Character? character = metadata.Character;
 
         if (character == null)
         {
-            DebugLog.Write(LogChannel.Opcodes, "TargetRequest: metadata cannot be "
-                + "mapped to a character.  Dropping mob data.", LogLevel.Warn);
+            DebugLog.Write(LogChannel.Opcodes, _opcodeName + ".HandleClientToZone: message " + metadata.MessageId
+                + " cannot be mapped to a character; target not changed", LogLevel.Warn);
             return;
         }
 
-        uint spawnId;
+        SpawnId spawnId;
 
         try
         {
             GateHandle rootGate = _extractor.Extract(_top_level_gate, data);
-            spawnId = _extractor.GetUIntAt(_spawnIdSlot);
+
+            if (!rootGate.Exists)
+            {
+                DebugLog.Write(LogChannel.Opcodes, _opcodeName + ".HandleClientToZone: message " + metadata.MessageId
+                    + " from '" + character.Name + "' has no root gate; target not changed", LogLevel.Error);
+                return;
+            }
+
+            spawnId = (SpawnId)_extractor.GetUIntAt(_spawnIdSlot);
         }
         finally
         {
             _extractor.Release();
         }
+
+        if (spawnId.Value != ClearTargetSpawnId)
+        {
+            if (metadata.Session == null)
+            {
+                character.TargetId = EntityId.None;
+                DebugLog.Write(LogChannel.Opcodes, _opcodeName + ".HandleClientToZone: message "
+                    + metadata.MessageId + " from '" + character.Name + "' has no session, spawnId=" + spawnId
+                    + " (0x" + spawnId.Value.ToString("X4") + ") cannot be looked up; target set to None",
+                    LogLevel.Warn);
+                return;
+            }
+
+            Entity? target = ZoneRepository.Instance.LookupEntity(metadata.Session.ZoneId, spawnId);
+            if (target == null)
+            {
+                character.TargetId = EntityId.None;
+                DebugLog.Write(LogChannel.Opcodes, _opcodeName + ".HandleClientToZone: message "
+                    + metadata.MessageId + " from '" + character.Name + "' requests spawnId=" + spawnId
+                    + " (0x" + spawnId.Value.ToString("X4") + ") in zoneId=" + metadata.Session.ZoneId
+                    + ", which matches no entity; target set to None", LogLevel.Warn);
+                return;
+            }
+
+            character.TargetId = target.EntityId;
+            DebugLog.Write(LogChannel.Opcodes, _opcodeName + ".HandleClientToZone: '" + character.Name
+                + "' targets '" + target.Name + "' entityId=" + target.EntityId, LogLevel.Trace);
+            return;
+        }
+
+        character.TargetId = EntityId.None;
+        DebugLog.Write(LogChannel.Opcodes, _opcodeName + ".HandleClientToZone: '" + character.Name
+            + "' cleared its target; target set to None", LogLevel.Trace);
     }
 
     ///////////////////////////////////////////////////////////////////////////////////////////////
@@ -136,11 +182,11 @@ public class HandleTargetRequest : OpcodeHandler
 
         if (spawnId == 0x0000)
         {
-            root.Text = metadata.CharacterName + " clears target";
+            root.Text = metadata.CharacterName + " requests target clear";
         }
         else
         {
-            root.Text = metadata.CharacterName + " targets " + targetName;
+            root.Text = metadata.CharacterName + " requests target " + targetName;
         }
 
         return root;

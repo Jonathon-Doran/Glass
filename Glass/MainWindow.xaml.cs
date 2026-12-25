@@ -11,6 +11,7 @@ using Glass.Data.Repositories;
 using Glass.Input;
 using Glass.Network.Capture;
 using Glass.Network.Protocol;
+using Glass.World;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Windows;
@@ -606,6 +607,46 @@ public partial class MainWindow : Window
                     DebugLog.Write(LogChannel.Console, parts[1] + " is no longer ignored.", LogLevel.Info);
                     break;
                 }
+            case "face":
+                {
+                    if (parts.Length < 2)
+                    {
+                        DebugLog.Write(LogChannel.Console, "Usage: /face <character name>", LogLevel.Info);
+                        break;
+                    }
+
+                    Character? character = CharacterRepository.Instance.GetByName(parts[1]);
+                    if (character == null)
+                    {
+                        DebugLog.Write(LogChannel.Console, "No character named '" + parts[1] + "'.", LogLevel.Info);
+                        break;
+                    }
+
+                    TurnToFaceTarget(character);
+                    break;
+                }
+            case "loct":
+                ReportTargetLocation();
+                break;
+            case "turntest":
+                {
+                    if (parts.Length < 2)
+                    {
+                        DebugLog.Write(LogChannel.Console, "Usage: /turntest <character name>", LogLevel.Info);
+                        break;
+                    }
+
+                    Character? character = CharacterRepository.Instance.GetByName(parts[1]);
+                    if (character == null)
+                    {
+                        DebugLog.Write(LogChannel.Console, "turntest: No character named '" + parts[1] + "'.",
+                            LogLevel.Info);
+                        break;
+                    }
+
+                    RunTurnTest(character);
+                    break;
+                }
             default:
                 DebugLog.Write(LogChannel.Console, $"Unknown command: {parts[0]}", LogLevel.Info);
                 ShowLocalCommandUsage();
@@ -622,6 +663,9 @@ public partial class MainWindow : Window
         DebugLog.Write(LogChannel.Console, "recommendheals <name>:  recommend heal spells for a character's loadout", LogLevel.Info);
         DebugLog.Write(LogChannel.Console, "ignore <name>:  the healing agent ignores a character (not a ward, not a healer)", LogLevel.Info);
         DebugLog.Write(LogChannel.Console, "unignore <name>:  the healing agent stops ignoring a character", LogLevel.Info);
+        DebugLog.Write(LogChannel.Console, "face <name>:  turn a character once to face its current target", LogLevel.Info);
+        DebugLog.Write(LogChannel.Console, "loct:  print the position and heading stored for the current character's target", LogLevel.Info);
+        DebugLog.Write(LogChannel.Console, "turntest <name>:  hold the turn-left key for a series of lengths and print the degrees turned", LogLevel.Info);
     }
 
     //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -1368,5 +1412,455 @@ public partial class MainWindow : Window
     {
         string message = $"cmd_execute {commandId} {MovementTargetGroup} 0";
         GlassContext.ISXGlassPipe.Send(message);
+    }
+
+    //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+    // TurnSample
+    //
+    // One measured result of holding a turn key: the length of the hold and the mean number of degrees the
+    // character turned.
+    //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+    private struct TurnSample
+    {
+        public uint HoldMilliseconds;   // how long the turn key was held
+        public float Degrees;           // mean degrees turned for that hold
+    }
+
+    //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+    // MeasuredTurns
+    //
+    // Mean degrees turned for each key hold length, measured over five runs on 2026-12-24.  Ordered from the
+    // shortest hold to the longest.
+    //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+    private static readonly TurnSample[] MeasuredTurns =
+    {
+        new TurnSample { HoldMilliseconds = 50, Degrees = 0.7f },
+        new TurnSample { HoldMilliseconds = 100, Degrees = 3.3f },
+        new TurnSample { HoldMilliseconds = 150, Degrees = 5.9f },
+        new TurnSample { HoldMilliseconds = 200, Degrees = 8.3f },
+        new TurnSample { HoldMilliseconds = 250, Degrees = 14.0f },
+        new TurnSample { HoldMilliseconds = 300, Degrees = 17.4f },
+        new TurnSample { HoldMilliseconds = 400, Degrees = 29.8f },
+        new TurnSample { HoldMilliseconds = 500, Degrees = 46.8f },
+        new TurnSample { HoldMilliseconds = 750, Degrees = 88.5f },
+        new TurnSample { HoldMilliseconds = 1000, Degrees = 127.7f }
+    };
+
+    //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+    // HoldForTurn
+    //
+    // Returns how long a turn key must be held to turn a character by a number of degrees, from the measured
+    // turns.  A turn no larger than the first measured row uses that row's hold, a turn between two rows is
+    // interpolated between them, and a turn larger than the last row adds time at the full turn rate.
+    //
+    // degrees:  The size of the turn, in degrees.  Never negative.
+    //
+    // Returns:  The hold length in milliseconds.
+    //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+    private static uint HoldForTurn(float degrees)
+    {
+        const float FullRateDegreesPerSecond = 168.7f;      // measured turn rate once a turn is at full speed
+
+        TurnSample first = MeasuredTurns[0];
+        if (degrees <= first.Degrees)
+        {
+            DebugLog.Write(LogChannel.Console, "MainWindow.HoldForTurn: " + degrees.ToString("F1")
+                + " degrees is no larger than the first measured row, hold " + first.HoldMilliseconds + " ms.",
+                LogLevel.Trace);
+            return first.HoldMilliseconds;
+        }
+
+        for (uint index = 1; index < MeasuredTurns.Length; index++)
+        {
+            TurnSample lower = MeasuredTurns[index - 1];
+            TurnSample upper = MeasuredTurns[index];
+            if (degrees <= upper.Degrees)
+            {
+                float fraction = (degrees - lower.Degrees) / (upper.Degrees - lower.Degrees);
+                float holdBetween = lower.HoldMilliseconds
+                    + (fraction * (upper.HoldMilliseconds - lower.HoldMilliseconds));
+                uint interpolatedHold = (uint)Math.Round(holdBetween);
+                DebugLog.Write(LogChannel.Console, "MainWindow.HoldForTurn: " + degrees.ToString("F1")
+                    + " degrees lies between the " + lower.HoldMilliseconds + " ms and " + upper.HoldMilliseconds
+                    + " ms rows, hold " + interpolatedHold + " ms.", LogLevel.Trace);
+                return interpolatedHold;
+            }
+        }
+
+        TurnSample last = MeasuredTurns[MeasuredTurns.Length - 1];
+        float extraMilliseconds = ((degrees - last.Degrees) / FullRateDegreesPerSecond) * 1000.0f;
+        uint extendedHold = (uint)Math.Round(last.HoldMilliseconds + extraMilliseconds);
+        DebugLog.Write(LogChannel.Console, "MainWindow.HoldForTurn: " + degrees.ToString("F1")
+            + " degrees is beyond the last measured row, hold " + extendedHold + " ms.", LogLevel.Trace);
+        return extendedHold;
+    }
+
+    //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+    // TurnToFaceTarget
+    //
+    // Turns a character to face its target.  In a background task it works out the bearing from the character to
+    // the target, holds a turn key for the time the size of the turn calls for, waits, and reads the character's
+    // heading again.  It repeats until the heading is within tolerance of the bearing or the maximum number of
+    // turns has been made.  Each turn takes the shorter direction.  Progress is written to the console.
+    //
+    // character:  The character to turn.
+    //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+    private void TurnToFaceTarget(Character character)
+    {
+        const float HeadingFacingPositiveY = 0.0f;      // heading of a character facing along positive y
+        const float HeadingSignTowardPositiveX = 1.0f;  // +1 when heading rises as the facing swings toward positive x
+        const float HeadingSignOfLeftTurn = 1.0f;       // +1 when a left turn raises the heading
+        const float FacingToleranceDegrees = 2.0f;      // a heading this close to the bearing counts as facing
+        const int HeadingWaitMs = 500;                  // wait after a key release before the heading is read
+        const uint MaximumTurns = 6;                    // turns made before giving up
+        const string TurnLeftKey = "Left";              // key that turns the character left
+        const string TurnRightKey = "Right";            // key that turns the character right
+
+        if (character.TargetId.Exists == false)
+        {
+            DebugLog.Write(LogChannel.Console, "face: " + character.Name + " has no target.", LogLevel.Info);
+            return;
+        }
+
+        string sessionName = "is" + character.AccountId;
+
+        Task.Run(() =>
+        {
+            try
+            {
+                uint turnsMade = 0;
+                while (true)
+                {
+                    if ((character.XPos.HasValue == false) || (character.YPos.HasValue == false)
+                        || (character.Heading.HasValue == false))
+                    {
+                        DebugLog.Write(LogChannel.Console, "face: " + character.Name
+                            + " has no position or heading stored.", LogLevel.Info);
+                        return;
+                    }
+
+                    Entity? target = EntityRepository.Instance.Lookup(character.TargetId);
+                    if (target == null)
+                    {
+                        DebugLog.Write(LogChannel.Console, "face: The target of " + character.Name
+                            + " is not a known entity.", LogLevel.Info);
+                        return;
+                    }
+
+                    float targetX;
+                    float targetY;
+                    if (target is Spawn spawn)
+                    {
+                        Position? position = spawn.CurrentPosition;
+                        if (position == null)
+                        {
+                            DebugLog.Write(LogChannel.Console, "face: " + target.Name
+                                + " has no position stored.", LogLevel.Info);
+                            return;
+                        }
+
+                        targetX = position.X;
+                        targetY = position.Y;
+                    }
+                    else if (target is Character targetCharacter)
+                    {
+                        if ((targetCharacter.XPos.HasValue == false) || (targetCharacter.YPos.HasValue == false))
+                        {
+                            DebugLog.Write(LogChannel.Console, "face: " + target.Name
+                                + " has no position stored.", LogLevel.Info);
+                            return;
+                        }
+
+                        targetX = targetCharacter.XPos.Value;
+                        targetY = targetCharacter.YPos.Value;
+                    }
+                    else
+                    {
+                        DebugLog.Write(LogChannel.Console, "face: " + target.Name
+                            + " is neither a mob nor a character, no position is available.", LogLevel.Warn);
+                        return;
+                    }
+
+                    float heading = character.Heading.Value;
+                    float deltaX = targetX - character.XPos.Value;
+                    float deltaY = targetY - character.YPos.Value;
+                    float bearing = HeadingFacingPositiveY + (HeadingSignTowardPositiveX
+                        * (MathF.Atan2(deltaX, deltaY) * 180.0f / MathF.PI));
+                    while (bearing < 0.0f)
+                    {
+                        bearing = bearing + 360.0f;
+                    }
+                    while (bearing >= 360.0f)
+                    {
+                        bearing = bearing - 360.0f;
+                    }
+
+                    float headingChange = bearing - heading;
+                    while (headingChange > 180.0f)
+                    {
+                        headingChange = headingChange - 360.0f;
+                    }
+                    while (headingChange <= -180.0f)
+                    {
+                        headingChange = headingChange + 360.0f;
+                    }
+
+                    float turnSize = MathF.Abs(headingChange);
+                    if (turnSize < FacingToleranceDegrees)
+                    {
+                        DebugLog.Write(LogChannel.Console, "face: " + character.Name + " heading "
+                            + heading.ToString("F1") + " degrees, " + target.Name + " bears "
+                            + bearing.ToString("F1") + " degrees, within " + FacingToleranceDegrees.ToString("F1")
+                            + " degrees after " + turnsMade + " turns.", LogLevel.Info);
+                        return;
+                    }
+
+                    if (turnsMade >= MaximumTurns)
+                    {
+                        DebugLog.Write(LogChannel.Console, "face: " + character.Name + " heading "
+                            + heading.ToString("F1") + " degrees, " + target.Name + " bears "
+                            + bearing.ToString("F1") + " degrees, still " + turnSize.ToString("F1")
+                            + " degrees off after " + turnsMade + " turns, stopping.", LogLevel.Warn);
+                        return;
+                    }
+
+                    string turnKey = TurnRightKey;
+                    string direction = "right";
+                    if ((headingChange * HeadingSignOfLeftTurn) > 0.0f)
+                    {
+                        turnKey = TurnLeftKey;
+                        direction = "left";
+                    }
+
+                    uint holdMilliseconds = HoldForTurn(turnSize);
+                    turnsMade = turnsMade + 1;
+                    DebugLog.Write(LogChannel.Console, "face: " + character.Name + " heading "
+                        + heading.ToString("F1") + " degrees, " + target.Name + " bears "
+                        + bearing.ToString("F1") + " degrees, turning " + direction + " "
+                        + turnSize.ToString("F1") + " degrees (" + holdMilliseconds + " ms), turn " + turnsMade
+                        + ".", LogLevel.Info);
+
+                    SessionKeyboard.Hold(sessionName, turnKey);
+                    try
+                    {
+                        Thread.Sleep((int)holdMilliseconds);
+                    }
+                    finally
+                    {
+                        SessionKeyboard.Release(sessionName, turnKey);
+                    }
+
+                    DebugLog.Write(LogChannel.Console, "MainWindow.TurnToFaceTarget: " + turnKey + " released in "
+                        + sessionName + " after " + holdMilliseconds + " ms, waiting " + HeadingWaitMs + " ms.",
+                        LogLevel.Trace);
+                    Thread.Sleep(HeadingWaitMs);
+                }
+            }
+            catch (Exception exception)
+            {
+                DebugLog.Write(LogChannel.Console, "face: stopped for " + character.Name + ", "
+                    + exception.GetType().Name + ": " + exception.Message, LogLevel.Error);
+            }
+        });
+    }
+
+    //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+    // ReportTargetLocation
+    //
+    // Temporary diagnostic.  Writes to the Glass console the position and heading stored for the target of the
+    // current character, which is the character on the EverQuest session that last had focus.  When something is
+    // missing, the console line says what.
+    //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+    private void ReportTargetLocation()
+    {
+        string? sessionName = GlassContext.FocusTracker.ActiveSession;
+        if (string.IsNullOrEmpty(sessionName))
+        {
+            DebugLog.Write(LogChannel.Console, "No current character.", LogLevel.Info);
+            DebugLog.Write(LogChannel.General, "MainWindow.ReportTargetLocation: no active session; nothing reported",
+                LogLevel.Trace);
+            return;
+        }
+
+        SessionRegistry.SessionEntry? entry = GlassContext.SessionRegistry.GetSession(sessionName);
+        if ((entry == null) || string.IsNullOrEmpty(entry.CharacterName))
+        {
+            DebugLog.Write(LogChannel.Console, "No character is known for session " + sessionName + ".",
+                LogLevel.Info);
+            DebugLog.Write(LogChannel.General, "MainWindow.ReportTargetLocation: session '" + sessionName
+                + "' has no entry or no character name; nothing reported", LogLevel.Trace);
+            return;
+        }
+
+        Character? character = CharacterRepository.Instance.GetByName(entry.CharacterName);
+        if (character == null)
+        {
+            DebugLog.Write(LogChannel.Console, "No character named '" + entry.CharacterName + "'.", LogLevel.Info);
+            DebugLog.Write(LogChannel.General, "MainWindow.ReportTargetLocation: session '" + sessionName
+                + "' names '" + entry.CharacterName + "', which is not a loaded character; nothing reported",
+                LogLevel.Warn);
+            return;
+        }
+
+        if (character.TargetId.Exists == false)
+        {
+            DebugLog.Write(LogChannel.Console, character.Name + " has no target.", LogLevel.Info);
+            DebugLog.Write(LogChannel.General, "MainWindow.ReportTargetLocation: '" + character.Name
+                + "' has no target; nothing reported", LogLevel.Trace);
+            return;
+        }
+
+        Entity? target = EntityRepository.Instance.Lookup(character.TargetId);
+        if (target == null)
+        {
+            DebugLog.Write(LogChannel.Console, "The target of " + character.Name + " is not a known entity.",
+                LogLevel.Info);
+            DebugLog.Write(LogChannel.General, "MainWindow.ReportTargetLocation: '" + character.Name + "' targetId="
+                + character.TargetId + " matches no entity; nothing reported", LogLevel.Warn);
+            return;
+        }
+
+        string positionText = "no position stored";
+        string headingText = "no heading stored";
+
+        Spawn? targetSpawn = target as Spawn;
+        Character? targetCharacter = target as Character;
+
+        if (targetSpawn != null)
+        {
+            if (targetSpawn.CurrentPosition != null)
+            {
+                positionText = "x " + targetSpawn.CurrentPosition.X.ToString("F2") + ", y "
+                    + targetSpawn.CurrentPosition.Y.ToString("F2") + ", z "
+                    + targetSpawn.CurrentPosition.Z.ToString("F2") + " (game units)";
+            }
+
+            if (targetSpawn.Heading.HasValue)
+            {
+                headingText = "heading " + targetSpawn.Heading.Value.ToString("F1") + " degrees";
+            }
+        }
+        else if (targetCharacter != null)
+        {
+            if (targetCharacter.XPos.HasValue && targetCharacter.YPos.HasValue && targetCharacter.ZPos.HasValue)
+            {
+                positionText = "x " + targetCharacter.XPos.Value.ToString("F2") + ", y "
+                    + targetCharacter.YPos.Value.ToString("F2") + ", z "
+                    + targetCharacter.ZPos.Value.ToString("F2") + " (game units)";
+            }
+
+            if (targetCharacter.Heading.HasValue)
+            {
+                headingText = "heading " + targetCharacter.Heading.Value.ToString("F1") + " degrees";
+            }
+        }
+
+        DebugLog.Write(LogChannel.Console, character.Name + " targets " + target.Name + ": " + positionText + ", "
+            + headingText + ".", LogLevel.Info);
+        DebugLog.Write(LogChannel.General, "MainWindow.ReportTargetLocation: reported '" + target.Name
+            + "' entityId=" + target.EntityId + " as the target of '" + character.Name + "'", LogLevel.Trace);
+    }
+
+    //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+    // RunTurnTest
+    //
+    // Measures how far a character turns for a series of key hold lengths.  For each hold length a marker is typed
+    // into the character's client as a guild chat line, the turn-left key is held for that length and released, and
+    // after a fixed wait the change in the character's stored heading is written to the console.  The holds run in
+    // a background task.
+    //
+    // character:  The character to turn.
+    //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+    private void RunTurnTest(Character character)
+    {
+        const string TurnLeftKey = "Left";          // key that turns the character left
+        const string EnterKey = "Enter";            // key that sends the typed marker
+        const uint MarkerTypeDelayBaseMs = 20;      // base delay after each typed marker character
+        const int MarkerWaitMs = 2000;              // time allowed for the marker to be typed and sent
+        const int HeadingWaitMs = 1500;             // time allowed after the release for the heading to arrive
+        uint[] holdLengthsMs = { 50, 100, 150, 200, 250, 300, 400, 500, 750, 1000 };
+
+        if (character.Heading.HasValue == false)
+        {
+            DebugLog.Write(LogChannel.Console, "turntest: " + character.Name + " has no heading stored.",
+                LogLevel.Info);
+            return;
+        }
+
+        string sessionName = "is" + character.AccountId;
+        DebugLog.Write(LogChannel.Console, "turntest: starting for " + character.Name + " in session "
+            + sessionName + ", " + holdLengthsMs.Length + " holds.", LogLevel.Info);
+
+        Task.Run(() =>
+        {
+            try
+            {
+                foreach (uint holdLengthMs in holdLengthsMs)
+                {
+                    string marker = "/gu  hold " + holdLengthMs;
+                    SessionKeyboard.Type(sessionName, marker, MarkerTypeDelayBaseMs);
+                    SessionKeyboard.Press(sessionName, EnterKey);
+                    DebugLog.Write(LogChannel.Console, "MainWindow.RunTurnTest: marker sent to " + sessionName
+                        + " for hold " + holdLengthMs + " ms, waiting " + MarkerWaitMs + " ms.", LogLevel.Trace);
+                    Thread.Sleep(MarkerWaitMs);
+
+                    float? headingBefore = character.Heading;
+                    if (headingBefore.HasValue == false)
+                    {
+                        DebugLog.Write(LogChannel.Console, "turntest: " + character.Name
+                            + " has no heading stored before hold " + holdLengthMs + " ms, stopping.",
+                            LogLevel.Warn);
+                        return;
+                    }
+
+                    SessionKeyboard.Hold(sessionName, TurnLeftKey);
+                    try
+                    {
+                        Thread.Sleep((int)holdLengthMs);
+                    }
+                    finally
+                    {
+                        SessionKeyboard.Release(sessionName, TurnLeftKey);
+                    }
+
+                    DebugLog.Write(LogChannel.Console, "MainWindow.RunTurnTest: " + TurnLeftKey + " released in "
+                        + sessionName + " after " + holdLengthMs + " ms, waiting " + HeadingWaitMs + " ms.",
+                        LogLevel.Trace);
+                    Thread.Sleep(HeadingWaitMs);
+
+                    float? headingAfter = character.Heading;
+                    if (headingAfter.HasValue == false)
+                    {
+                        DebugLog.Write(LogChannel.Console, "turntest: " + character.Name
+                            + " has no heading stored after hold " + holdLengthMs + " ms, stopping.",
+                            LogLevel.Warn);
+                        return;
+                    }
+
+                    float turnedDegrees = headingAfter.Value - headingBefore.Value;
+                    while (turnedDegrees > 180.0f)
+                    {
+                        turnedDegrees = turnedDegrees - 360.0f;
+                    }
+                    while (turnedDegrees <= -180.0f)
+                    {
+                        turnedDegrees = turnedDegrees + 360.0f;
+                    }
+
+                    DebugLog.Write(LogChannel.Console, "turntest: " + character.Name + " hold " + holdLengthMs
+                        + " ms, heading " + headingBefore.Value.ToString("F1") + " to "
+                        + headingAfter.Value.ToString("F1") + ", turned " + turnedDegrees.ToString("F1")
+                        + " degrees.", LogLevel.Info);
+                }
+
+                DebugLog.Write(LogChannel.Console, "turntest: finished for " + character.Name + ".",
+                    LogLevel.Info);
+            }
+            catch (Exception exception)
+            {
+                DebugLog.Write(LogChannel.Console, "turntest: stopped for " + character.Name + ", "
+                    + exception.GetType().Name + ": " + exception.Message, LogLevel.Error);
+            }
+        });
     }
 }
