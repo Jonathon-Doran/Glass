@@ -582,9 +582,6 @@ public class HandleZoneEntry_Z2C : OpcodeHandler
         spawn.Class = mobClass;
         spawn.LastName = lastName;
         spawn.OwnerId = ownerId;
-        spawn.X = xPos;
-        spawn.Y = yPos;
-        spawn.Z = zPos;
         spawn.UpdatePosition(new Position(xPos, yPos, zPos));
     }
 

@@ -124,9 +124,7 @@ public class HandleMobUpdate : OpcodeHandler
                 return;
             }
 
-            spawn.X = xPos;
-            spawn.Y = yPos;
-            spawn.Z = zPos;
+            spawn.UpdatePosition(new Position(xPos, yPos, zPos));
             spawn.Observed = metadata.Timestamp;
         }
         finally

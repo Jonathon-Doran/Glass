@@ -60,21 +60,21 @@ public class HandleSimpleMessage : OpcodeHandler
     {
         switch (metadata.Channel)
         {
-            case SoeConstants.StreamId.StreamClientToZone:
-                HandleClientToZone(data, metadata);
+            case SoeConstants.StreamId.StreamZoneToClient:
+                HandleZoneToClient(data, metadata);
                 break;
         }
     }
 
     ///////////////////////////////////////////////////////////////////////////////////////////////
-    // HandleClientToZone
+    // HandleZoneToClient
     //
-    // Processes client-to-zone traffic
+    // Processes zone-to-client traffic
     //
     // data:      The application payload
     // metadata:  Packet metadata (timestamp, source/dest)
     ///////////////////////////////////////////////////////////////////////////////////////////////
-    private void HandleClientToZone(ReadOnlySpan<byte> data, PacketMetadata metadata)
+    private void HandleZoneToClient(ReadOnlySpan<byte> data, PacketMetadata metadata)
     {
         Character? character = metadata.Character;
 
@@ -125,7 +125,10 @@ public class HandleSimpleMessage : OpcodeHandler
         {
             GateHandle rootGate = _extractor.Extract(_top_level_gate, data);
 
-            FieldNodes.AddUIntNode(_extractor, _messageNumberSlot, "Message Number", root, "D");
+            uint messageNumber = _extractor.GetUIntAt(_messageNumberSlot);
+            string? messageText = EqStringGateway.Instance.LookupString(messageNumber);
+            FieldNodes.AddLabeledNode(_extractor, _messageNumberSlot, "Message Number: " + messageNumber
+                + " (" + (messageText ?? "no text stored") + ")", root);
             FieldNodes.AddUIntNode(_extractor, _messageColorSlot, "Color", root, "X8");
         }
         finally

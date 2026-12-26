@@ -165,9 +165,6 @@ public class HandleNpcMoveUpdate : OpcodeHandler
                 return;
             }
 
-            spawn.X = x;
-            spawn.Y = y;
-            spawn.Z = z;
             spawn.Heading = headingDegrees;
             spawn.UpdatePosition(new Position(x, y, z));
             spawn.Observed = metadata.Timestamp;

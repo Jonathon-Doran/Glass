@@ -15,10 +15,6 @@ using Glass.World;
 public class Spawn : Entity
 {
     public MobId MobId;
-    public Position? CurrentPosition = null;
-    public float X;
-    public float Y;
-    public float Z;
     public float? Heading = null;       // in degrees; null until a move update supplies one
     public ushort Level;
     public int CurrentHp;

@@ -126,12 +126,15 @@ public class Character : Entity
     public ulong? Gold { get; set; }
     public ulong? Silver { get; set; }
     public ulong? Copper { get; set; }
-    public float? XPos { get; set; }
-    public float? YPos { get; set; }
-    public float? ZPos { get; set; }
     public float? Heading { get; set; }         // in degrees
     public EntityId TargetId { get; set; } = EntityId.None;     // the entity this character has targeted; None when there is no target
     public float? RunSpeed { get; set; }        // run speed; null until one arrives
+
+    // These four are used to calculate runspeed dynamically from position updates over time
+    public float? EffectiveRunSpeed { get; set; }           // measured run speed in units per second; persisted
+    public DateTime? LastPositionUpdateTime { get; set; }   // time of the last position update; not persisted
+    public float? PreviousSecondDistance { get; set; }      // distance of the latest one-second update; not persisted
+    public float? EarlierSecondDistance { get; set; }       // distance of the one-second update before it; not persisted
 
     public SpellId[] SpellBook { get; set; } = Array.Empty<SpellId>();
     public SpellId[] SpellGems { get; set; } = Array.Empty<SpellId>();

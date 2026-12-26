@@ -1,4 +1,5 @@
-﻿using Glass.Core;
+﻿using Glass.Agents.Melee;
+using Glass.Core;
 using Glass.Core.Logging;
 using Glass.Core.Signals;
 using Glass.Data.Models;
@@ -21,7 +22,11 @@ public class HandleClientUpdate : OpcodeHandler
     private bool DataLogPositions = false;
 
     private const float MinimumMoveThreshold = 1.0f;
-
+    private const double MinimumSecondGapMs = 900.0;        // shortest gap between updates that counts as one second
+    private const double MaximumSecondGapMs = 1100.0;       // longest gap between updates that counts as one second
+    private const float SteadyDistanceTolerance = 0.10f;    // three one-second distances must agree within this fraction
+    private const float MinimumRunDistance = 20.0f;         // a one-second distance below this is not a run
+    
     private readonly SlotId _sequenceSlot;
     private readonly SlotId _playerIdSlot;
     private readonly SlotId _xPosSlot;
@@ -128,21 +133,22 @@ public class HandleClientUpdate : OpcodeHandler
 
                 Character character = metadata.Character;
                 bool positionChanged;
-                if ((character.XPos.HasValue == false) || (character.YPos.HasValue == false)
-                    || (character.ZPos.HasValue == false))
+                Position? lastPosition = character.CurrentPosition;
+                if (lastPosition == null)
                 {
                     positionChanged = true;
                 }
                 else
                 {
-                    float deltaX = xPos - character.XPos.Value;
-                    float deltaY = yPos - character.YPos.Value;
-                    float deltaZ = zPos - character.ZPos.Value;
+                    float deltaX = xPos - lastPosition.X;
+                    float deltaY = yPos - lastPosition.Y;
+                    float deltaZ = zPos - lastPosition.Z;
                     float distanceSquared = (deltaX * deltaX) + (deltaY * deltaY) + (deltaZ * deltaZ);
                     positionChanged = (distanceSquared >= (MinimumMoveThreshold * MinimumMoveThreshold));
                 }
 
                 character.Heading = heading;
+                UpdateEffectiveRunSpeed(character, xPos, yPos, metadata.Timestamp);
 
                 if (positionChanged == false)
                 {
@@ -151,9 +157,8 @@ public class HandleClientUpdate : OpcodeHandler
                 }
                 else
                 {
-                    character.XPos = xPos;
-                    character.YPos = yPos;
-                    character.ZPos = zPos;
+                    Position position = new Position(xPos, yPos, zPos);
+                    character.CurrentPosition = position;
 
                     if (character.EntityId.Exists == false)
                     {
@@ -162,8 +167,7 @@ public class HandleClientUpdate : OpcodeHandler
                     }
                     else
                     {
-                        GlassContext.SignalBus.Publish(new SignalPositionChanged(character.EntityId,
-                            new Position(xPos, yPos, zPos)));
+                        GlassContext.SignalBus.Publish(new SignalPositionChanged(character.EntityId, position));
                         DebugLog.Write(LogChannel.Opcodes, _opcodeName + ".HandleClientToZone: '" + characterName
                             + "' entityId=" + character.EntityId + " moved to (" + xPos.ToString("F2") + ","
                             + yPos.ToString("F2") + "," + zPos.ToString("F2") + "), signal published.",
@@ -186,6 +190,86 @@ public class HandleClientUpdate : OpcodeHandler
         {
             extractor.Release();
         }
+    }
+
+    ///////////////////////////////////////////////////////////////////////////////////////////////
+    // UpdateEffectiveRunSpeed
+    //
+    // Measures a character's run speed from its position updates.  Must run before the new
+    // position is stored on the character.
+    //
+    // character:  The character the update is for.
+    // xPos:       The x coordinate in the update.
+    // yPos:       The y coordinate in the update.
+    // timestamp:  The time of the packet that carried the update.
+    ///////////////////////////////////////////////////////////////////////////////////////////////
+    private void UpdateEffectiveRunSpeed(Character character, float xPos, float yPos, DateTime timestamp)
+    {
+        DateTime? previousTime = character.LastPositionUpdateTime;
+        character.LastPositionUpdateTime = timestamp;
+
+        Position? lastPosition = character.CurrentPosition;
+        if ((previousTime.HasValue == false) || (lastPosition == null))
+        {
+            character.PreviousSecondDistance = null;
+            character.EarlierSecondDistance = null;
+            DebugLog.Write(LogChannel.Opcodes, _opcodeName + ".UpdateEffectiveRunSpeed: '" + character.Name
+                + "' has no earlier update to measure from.", LogLevel.Trace);
+            return;
+        }
+
+        double gapMilliseconds = (timestamp - previousTime.Value).TotalMilliseconds;
+        if ((gapMilliseconds < MinimumSecondGapMs) || (gapMilliseconds > MaximumSecondGapMs))
+        {
+            character.PreviousSecondDistance = null;
+            character.EarlierSecondDistance = null;
+            DebugLog.Write(LogChannel.Opcodes, _opcodeName + ".UpdateEffectiveRunSpeed: '" + character.Name
+                + "' gap " + gapMilliseconds.ToString("F0") + " ms is not one second, count restarted.",
+                LogLevel.Trace);
+            return;
+        }
+
+        float deltaX = xPos - lastPosition.X;
+        float deltaY = yPos - lastPosition.Y;
+        float distance = MathF.Sqrt((deltaX * deltaX) + (deltaY * deltaY));
+
+        float? previous = character.PreviousSecondDistance;
+        float? earlier = character.EarlierSecondDistance;
+        character.EarlierSecondDistance = previous;
+        character.PreviousSecondDistance = distance;
+
+        if ((previous.HasValue == false) || (earlier.HasValue == false))
+        {
+            DebugLog.Write(LogChannel.Opcodes, _opcodeName + ".UpdateEffectiveRunSpeed: '" + character.Name
+                + "' one-second distance " + distance.ToString("F1") + ", fewer than three so far.", LogLevel.Trace);
+            return;
+        }
+
+        float lowest = MathF.Min(distance, MathF.Min(previous.Value, earlier.Value));
+        float highest = MathF.Max(distance, MathF.Max(previous.Value, earlier.Value));
+        if (lowest < MinimumRunDistance)
+        {
+            DebugLog.Write(LogChannel.Opcodes, _opcodeName + ".UpdateEffectiveRunSpeed: '" + character.Name
+                + "' distances " + earlier.Value.ToString("F1") + ", " + previous.Value.ToString("F1") + ", "
+                + distance.ToString("F1") + " include one below " + MinimumRunDistance + ", not a run.",
+                LogLevel.Trace);
+            return;
+        }
+
+        if ((highest - lowest) > (highest * SteadyDistanceTolerance))
+        {
+            DebugLog.Write(LogChannel.Opcodes, _opcodeName + ".UpdateEffectiveRunSpeed: '" + character.Name
+                + "' distances " + earlier.Value.ToString("F1") + ", " + previous.Value.ToString("F1") + ", "
+                + distance.ToString("F1") + " are not steady.", LogLevel.Trace);
+            return;
+        }
+
+        float speed = (distance + previous.Value + earlier.Value) / 3.0f;
+        character.EffectiveRunSpeed = speed;
+        DebugLog.Write(LogChannel.Opcodes, _opcodeName + ".UpdateEffectiveRunSpeed: '" + character.Name
+            + "' effective run speed " + speed.ToString("F1") + " units per second from distances "
+            + earlier.Value.ToString("F1") + ", " + previous.Value.ToString("F1") + ", " + distance.ToString("F1")
+            + ".", LogLevel.Trace);
     }
 
     ///////////////////////////////////////////////////////////////////////////////////////////////

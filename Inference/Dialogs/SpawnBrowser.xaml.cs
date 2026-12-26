@@ -254,9 +254,9 @@ public class SpawnBrowserRow
     public string Name { get; }
     public ushort Level { get; }
     public uint MobId { get; }
-    public float X { get; }
-    public float Y { get; }
-    public float Z { get; }
+    public float? X { get; }
+    public float? Y { get; }
+    public float? Z { get; }
     public string Observed { get; }
     public uint A { get; }
     public string PersistentId { get; }
@@ -293,9 +293,12 @@ public class SpawnBrowserRow
         Name = spawn.Name ?? "<null>";
         Level = spawn.Level;
         MobId = spawn.MobId.Value;
-        X = spawn.X;
-        Y = spawn.Y;
-        Z = spawn.Z;
+        if (spawn.CurrentPosition != null)
+        {
+            X = spawn.CurrentPosition.X;
+            Y = spawn.CurrentPosition.Y;
+            Z = spawn.CurrentPosition.Z;
+        }
 
         if (spawn.Observed == default)
         {

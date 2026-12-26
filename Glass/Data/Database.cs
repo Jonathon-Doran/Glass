@@ -631,6 +631,10 @@ public class Database
         {
             ApplyMigration(conn, 90, Migration_090);
         }
+        if (version < 91)
+        {
+            ApplyMigration(conn, 91, Migration_091);
+        }
     }
 
     private int GetSchemaVersion()
@@ -2358,6 +2362,15 @@ public class Database
             (10, 0,  -33, -64, 255, 255, 255, 40);      -- second line, in 'time'
 
         ALTER TABLE SpellRecords ADD COLUMN timer_index INTEGER NOT NULL DEFAULT 0;             -- reuse timer the spell runs on, as given in the spell data file
+    ";
+
+    private const string Migration_091 = @"
+        ALTER TABLE Characters ADD COLUMN effective_run_speed REAL;                             -- measured run speed in units per second
+
+        CREATE TABLE IF NOT EXISTS EqStrings (
+            id      INTEGER PRIMARY KEY,                -- message number from eqstr_us.txt
+            text    TEXT    NOT NULL
+        );
     ";
 
     //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

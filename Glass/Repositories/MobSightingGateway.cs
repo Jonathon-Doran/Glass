@@ -145,11 +145,21 @@ public class MobSightingGateway
                     continue;
                 }
 
+                Position? position = spawn.CurrentPosition;
+                if (position == null)
+                {
+                    DebugLog.Write(LogChannel.Database, "MobSightingGateway.InsertAll: zoneId=" + spawn.ZoneId
+                        + " spawnId=0x" + spawn.SpawnId.Value.ToString("X4") + " has no position, skipped.",
+                        LogLevel.Warn);
+                    skipped++;
+                    continue;
+                }
+
                 mobIdParam.Value = spawn.MobId.Value;
                 zoneIdParam.Value = spawn.ZoneId.Value;
-                xParam.Value = spawn.X;
-                yParam.Value = spawn.Y;
-                zParam.Value = spawn.Z;
+                xParam.Value = position.X;
+                yParam.Value = position.Y;
+                zParam.Value = position.Z;
                 levelParam.Value = spawn.Level;
                 isSpawnPointParam.Value = spawn.IsSpawnPoint ? 1 : 0;
 
@@ -340,9 +350,8 @@ public class MobSightingGateway
         Spawn spawn = new Spawn();
         spawn.MobId = new MobId((uint)reader.GetInt64(0));
         spawn.ZoneId = new ZoneId((uint)reader.GetInt64(1));
-        spawn.X = (float)reader.GetDouble(2);
-        spawn.Y = (float)reader.GetDouble(3);
-        spawn.Z = (float)reader.GetDouble(4);
+        spawn.CurrentPosition = new Position((float)reader.GetDouble(2), (float)reader.GetDouble(3),
+            (float)reader.GetDouble(4));
         spawn.Level = (ushort)reader.GetInt64(5);
 
         string observedText = reader.GetString(6);

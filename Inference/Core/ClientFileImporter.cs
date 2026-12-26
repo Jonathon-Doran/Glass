@@ -18,6 +18,9 @@ public class ClientFileImporter
     // Name of the database string file within the EverQuest folder.
     private const string DbStringFileName = "dbstr_us.txt";
 
+    // Name of the message string file within the EverQuest folder.
+    private const string EqStringFileName = "eqstr_us.txt";
+
     // Path of the AC mitigation file within the EverQuest folder.
     private const string ACMitigationFileName = @"Resources\ACMitigation.txt";
 
@@ -82,6 +85,73 @@ public class ClientFileImporter
 
         DebugLog.Write(LogChannel.Reference, "ClientFileImporter.ImportDbStringFile: stored " + stored +
             " strings of " + file.Strings.Count + " types from " + filePath + ".", LogLevel.Trace);
+        return true;
+    }
+
+    ///////////////////////////////////////////////////////////////////////////////////////////
+    // ImportEqStringFile
+    //
+    // Reads the message string file and stores every message string in the EqStrings table.
+    // Each line is a message number, a space, and the text, after a two line header.  A line
+    // not in that form is skipped.  An exception raised while storing is not caught here.
+    //
+    // Returns:  True when the file was read and stored, false when the EverQuestFolder
+    //           setting is empty or the file does not exist.
+    ///////////////////////////////////////////////////////////////////////////////////////////
+    public bool ImportEqStringFile()
+    {
+        const uint HeaderLineCount = 2;     // the format tag line and the string count line
+
+        string folder = Properties.Settings.Default.EverQuestFolder;
+        if (string.IsNullOrEmpty(folder) == true)
+        {
+            DebugLog.Write(LogChannel.Reference, "ClientFileImporter.ImportEqStringFile: the EverQuestFolder " +
+                "setting is empty, nothing stored.", LogLevel.Warn);
+            return false;
+        }
+
+        string filePath = Path.Combine(folder, EqStringFileName);
+        if (File.Exists(filePath) == false)
+        {
+            DebugLog.Write(LogChannel.Reference, "ClientFileImporter.ImportEqStringFile: file not found: " +
+                filePath + ", nothing stored.", LogLevel.Warn);
+            return false;
+        }
+
+        Dictionary<uint, string> strings = new Dictionary<uint, string>();
+        uint lineNumber = 0;
+        uint skipped = 0;
+
+        foreach (string line in File.ReadLines(filePath))
+        {
+            lineNumber++;
+            if (lineNumber <= HeaderLineCount)
+            {
+                continue;
+            }
+
+            int separator = line.IndexOf(' ');
+            if (separator <= 0)
+            {
+                skipped++;
+                continue;
+            }
+
+            uint messageNumber = 0;
+            if (uint.TryParse(line.Substring(0, separator), out messageNumber) == false)
+            {
+                skipped++;
+                continue;
+            }
+
+            strings[messageNumber] = line.Substring(separator + 1);
+        }
+
+        EqStringGateway.Instance.StoreStrings(strings);
+
+        DebugLog.Write(LogChannel.Reference, "ClientFileImporter.ImportEqStringFile: stored " + strings.Count +
+            " strings from " + filePath + ", read " + lineNumber + " lines, skipped " + skipped + " lines.",
+            LogLevel.Trace);
         return true;
     }
 

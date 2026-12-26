@@ -148,7 +148,7 @@ public class CharacterRepository
                    intelligence, agility, wisdom,
                    platinum, gold, silver, copper, current_zone,
                    character_id, last_observed, current_hp, current_mana,
-                   x_position, y_position, z_position, heading_degrees, race
+                   x_position, y_position, z_position, heading_degrees, race, effective_run_speed
             FROM Characters
             WHERE id = @id";
             cmd.Parameters.AddWithValue("@id", databaseId.Value);
@@ -359,11 +359,13 @@ public class CharacterRepository
                 "yyyy-MM-dd HH:mm:ss.fff", CultureInfo.InvariantCulture),
             CurrentHP = reader.IsDBNull(24) ? 0L : reader.GetInt64(24),
             CurrentMana = reader.IsDBNull(25) ? null : (uint?)reader.GetInt32(25),
-            XPos = reader.IsDBNull(26) ? null : (float?)reader.GetDouble(26),
-            YPos = reader.IsDBNull(27) ? null : (float?)reader.GetDouble(27),
-            ZPos = reader.IsDBNull(28) ? null : (float?)reader.GetDouble(28),
+
+            CurrentPosition = (reader.IsDBNull(26) || reader.IsDBNull(27) || reader.IsDBNull(28)) ? null
+                : new Position((float)reader.GetDouble(26), (float)reader.GetDouble(27), (float)reader.GetDouble(28)),
+
             Heading = reader.IsDBNull(29) ? null : (float?)reader.GetDouble(29),
             Race = reader.IsDBNull(30) ? null : (EQRace?)reader.GetInt32(30),
+            EffectiveRunSpeed = reader.IsDBNull(31) ? null : (float?)reader.GetDouble(31),
 
             EntityId = EntityRepository.Instance.IssueId(EntityType.Character)
         };
@@ -373,10 +375,11 @@ public class CharacterRepository
             + " hp=" + (character.MaxHP != 0 ? character.CurrentHP + "/" + character.MaxHP : "null")
             + " mana=" + (character.CurrentMana?.ToString() ?? "null") + "/" + (character.MaxMana?.ToString() ?? "null")
             + " zone=" + character.ZoneId
-            + " position=" + (character.XPos?.ToString() ?? "null") + "," + (character.YPos?.ToString() ?? "null")
-            + "," + (character.ZPos?.ToString() ?? "null")
+            + " position=" + (character.CurrentPosition == null ? "null"
+                : character.CurrentPosition.X + "," + character.CurrentPosition.Y + "," + character.CurrentPosition.Z)
              + " heading=" + (character.Heading?.ToString() ?? "null")
-            + " race=" + (character.Race?.ToDisplayString() ?? "null"), defaultLoglevel);
+            + " race=" + (character.Race?.ToDisplayString() ?? "null")
+            + " effectiveRunSpeed=" + (character.EffectiveRunSpeed?.ToString() ?? "null"), defaultLoglevel);
 
         return character;
     }
@@ -496,7 +499,8 @@ public class CharacterRepository
                 heading_degrees = @headingDegrees,
                 character_id = @characterId,
                 last_observed = @lastObserved,
-                race = @race
+                race = @race,
+                effective_run_speed = @effectiveRunSpeed
             WHERE id = @id";
 
         cmd.Parameters.AddWithValue("@name", character.Name);
@@ -526,9 +530,10 @@ public class CharacterRepository
         cmd.Parameters.AddWithValue("@copper", character.Copper.HasValue ? character.Copper.Value : DBNull.Value);
         cmd.Parameters.AddWithValue("@currentZone", character.ZoneId.Exists ? character.ZoneId.Value : DBNull.Value);
 
-        cmd.Parameters.AddWithValue("@xPosition", character.XPos.HasValue ? character.XPos.Value : DBNull.Value);
-        cmd.Parameters.AddWithValue("@yPosition", character.YPos.HasValue ? character.YPos.Value : DBNull.Value);
-        cmd.Parameters.AddWithValue("@zPosition", character.ZPos.HasValue ? character.ZPos.Value : DBNull.Value);
+        Position? position = character.CurrentPosition;
+        cmd.Parameters.AddWithValue("@xPosition", position != null ? position.X : DBNull.Value);
+        cmd.Parameters.AddWithValue("@yPosition", position != null ? position.Y : DBNull.Value);
+        cmd.Parameters.AddWithValue("@zPosition", position != null ? position.Z : DBNull.Value);
         cmd.Parameters.AddWithValue("@headingDegrees", character.Heading.HasValue ? character.Heading.Value : DBNull.Value);
 
         cmd.Parameters.AddWithValue("@characterId", character.CharacterId.Exists ? character.CharacterId.Value : DBNull.Value);
@@ -536,6 +541,7 @@ public class CharacterRepository
             ? character.LastObserved.Value.ToString("yyyy-MM-dd HH:mm:ss.fff", CultureInfo.InvariantCulture)
             : DBNull.Value);
         cmd.Parameters.AddWithValue("@race", character.Race.HasValue ? (int)character.Race.Value : DBNull.Value);
+        cmd.Parameters.AddWithValue("@effectiveRunSpeed", character.EffectiveRunSpeed.HasValue ? character.EffectiveRunSpeed.Value : DBNull.Value);
         cmd.Parameters.AddWithValue("@id", character.DatabaseId.Value);
 
         cmd.ExecuteNonQuery();
@@ -550,10 +556,11 @@ public class CharacterRepository
             + " hp=" + (character.MaxHP != 0 ? character.CurrentHP + "/" + character.MaxHP : "null")
             + " mana=" + (character.CurrentMana?.ToString() ?? "null") + "/" + (character.MaxMana?.ToString() ?? "null")
             + " zone=" + character.ZoneId
-            + " position=" + (character.XPos?.ToString() ?? "null") + "," + (character.YPos?.ToString() ?? "null")
-            + "," + (character.ZPos?.ToString() ?? "null")
+            + " position=" + (character.CurrentPosition == null ? "null"
+                : character.CurrentPosition.X + "," + character.CurrentPosition.Y + "," + character.CurrentPosition.Z)
             + " heading=" + (character.Heading?.ToString() ?? "null")
             + " race=" + (character.Race?.ToDisplayString() ?? "null")
+            + " effectiveRunSpeed=" + (character.EffectiveRunSpeed?.ToString() ?? "null")
             + " lastObserved=" + (character.LastObserved?.ToString("yyyy-MM-dd HH:mm:ss.fff", CultureInfo.InvariantCulture) ?? "null"),
             defaultLoglevel);
     }
