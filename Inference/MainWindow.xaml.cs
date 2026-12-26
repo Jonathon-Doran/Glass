@@ -231,9 +231,9 @@ public partial class MainWindow : Window
             _openLogFiles.Add(new OpenLogFile
             {
                 Sink = LogSink.Aux4LogFile,
-                Handler = new GlassDebugLogHandler("inference.log")
+                Handler = new GlassDebugLogHandler("general.log")
             });
-            DebugLog.Route(LogChannel.InferenceDebug, LogSink.Aux4LogFile);
+            DebugLog.Route(LogChannel.General, LogSink.Aux4LogFile);
 
             // Every Error message from any channel, routed or not; overwritten each time it is opened
             _openLogFiles.Add(new OpenLogFile

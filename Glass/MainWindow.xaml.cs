@@ -1,5 +1,6 @@
 ﻿using Glass.Agents.Healing;
 using Glass.Agents.Loadout;
+using Glass.Agents.Melee;
 using Glass.ClientUI;
 using Glass.Core;
 using Glass.Core.Logging;
@@ -182,8 +183,8 @@ public partial class MainWindow : Window
         DebugLog.AddHandler(LogSink.Aux1LogFile, aux1Handler);
         DebugLog.Route(LogChannel.DataLogging, LogSink.Aux1LogFile);
 
-        GlassDebugLogHandler aux2Handler = new GlassDebugLogHandler("session.log");
-        DebugLog.Route(LogChannel.Sessions, LogSink.Aux2LogFile);
+        GlassDebugLogHandler aux2Handler = new GlassDebugLogHandler("movement.log");
+        DebugLog.Route(LogChannel.Movement, LogSink.Aux2LogFile);
         DebugLog.AddHandler(LogSink.Aux2LogFile, aux2Handler);
 
         GlassDebugLogHandler aux3Handler = new GlassDebugLogHandler("input.log");
@@ -611,6 +612,31 @@ public partial class MainWindow : Window
             case "loct":
                 ReportTargetLocation();
                 break;
+            case "approach":
+                {
+                    if (parts.Length < 3)
+                    {
+                        DebugLog.Write(LogChannel.Console, "Usage: /approach <character name> <stopping distance>", LogLevel.Info);
+                        break;
+                    }
+
+                    float stoppingDistance;
+                    if ((float.TryParse(parts[2], out stoppingDistance) == false) || (stoppingDistance <= 0.0f))
+                    {
+                        DebugLog.Write(LogChannel.Console, "approach: '" + parts[2] + "' is not a distance above 0.", LogLevel.Info);
+                        break;
+                    }
+
+                    Character? character = CharacterRepository.Instance.GetByName(parts[1]);
+                    if (character == null)
+                    {
+                        DebugLog.Write(LogChannel.Console, "No character named '" + parts[1] + "'.", LogLevel.Info);
+                        break;
+                    }
+
+                    StartApproach(character, stoppingDistance);
+                    break;
+                }
             default:
                 DebugLog.Write(LogChannel.Console, $"Unknown command: {parts[0]}", LogLevel.Info);
                 ShowLocalCommandUsage();
@@ -628,6 +654,7 @@ public partial class MainWindow : Window
         DebugLog.Write(LogChannel.Console, "ignore <name>:  the healing agent ignores a character (not a ward, not a healer)", LogLevel.Info);
         DebugLog.Write(LogChannel.Console, "unignore <name>:  the healing agent stops ignoring a character", LogLevel.Info);
         DebugLog.Write(LogChannel.Console, "loct:  print the position and heading stored for the current character's target", LogLevel.Info);
+        DebugLog.Write(LogChannel.Console, "approach <name> <distance>:  move a character to within a distance (in units) of its target", LogLevel.Info);
     }
 
     //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -1466,5 +1493,50 @@ public partial class MainWindow : Window
             + headingText + ".", LogLevel.Info);
         DebugLog.Write(LogChannel.General, "MainWindow.ReportTargetLocation: reported '" + target.Name
             + "' entityId=" + target.EntityId + " as the target of '" + character.Name + "'", LogLevel.Trace);
+    }
+
+    //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+    // StartApproach
+    //
+    // Temporary test command.  Starts a worker thread that moves a character to within a distance of its current
+    // target, and writes the outcome to the Glass console when the move ends.
+    //
+    // character:         The character to move.
+    // stoppingDistance:  The distance from the target, in units, at or inside which the character is close enough.
+    //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+    private void StartApproach(Character character, float stoppingDistance)
+    {
+        if (character.TargetId.Exists == false)
+        {
+            DebugLog.Write(LogChannel.Console, character.Name + " has no target.", LogLevel.Info);
+            DebugLog.Write(LogChannel.General, "MainWindow.StartApproach: '" + character.Name
+                + "' has no target; nothing started", LogLevel.Trace);
+            return;
+        }
+
+        Thread approachThread = new Thread(() =>
+        {
+            bool inRange = Positioner.ApproachTarget(character, stoppingDistance);
+            if (inRange)
+            {
+                DebugLog.Write(LogChannel.Console, character.Name + " is in range.", LogLevel.Info);
+            }
+            else
+            {
+                DebugLog.Write(LogChannel.Console, character.Name + " did not get in range.", LogLevel.Info);
+            }
+
+            DebugLog.Write(LogChannel.General, "MainWindow.StartApproach: approach by '" + character.Name
+                + "' ended, in range " + inRange + ".", LogLevel.Trace);
+        });
+        approachThread.IsBackground = true;
+        approachThread.Name = "Approach";
+
+        DebugLog.Write(LogChannel.Console, "Moving " + character.Name + " to within "
+            + stoppingDistance.ToString("F1") + " units of the target.", LogLevel.Info);
+        DebugLog.Write(LogChannel.General, "MainWindow.StartApproach: starting approach by '" + character.Name
+            + "' to within " + stoppingDistance.ToString("F1") + " units.", LogLevel.Trace);
+
+        approachThread.Start();
     }
 }

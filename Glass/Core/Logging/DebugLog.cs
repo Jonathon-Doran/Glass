@@ -38,6 +38,7 @@ public enum LogChannel
     DataLogging,
     Healing,
     Specimens,
+    Movement,
     Count
 }
 

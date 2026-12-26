@@ -20,13 +20,14 @@ public class HandleClientUpdate : OpcodeHandler
     private readonly CollectionHandle _collectionHandle;
     private readonly GateDefinitionHandle _top_level_gate;
     private bool DataLogPositions = false;
-
+    private bool DataLogRunSpeed = true;
     private const float MinimumMoveThreshold = 1.0f;
-    private const double MinimumSecondGapMs = 900.0;        // shortest gap between updates that counts as one second
-    private const double MaximumSecondGapMs = 1100.0;       // longest gap between updates that counts as one second
-    private const float SteadyDistanceTolerance = 0.10f;    // three one-second distances must agree within this fraction
-    private const float MinimumRunDistance = 20.0f;         // a one-second distance below this is not a run
-    
+    private const double MaximumUpdateGapMs = 2000.0;       // a longer gap between updates is a pause, not part of a run
+    private const float MinimumRunSpeed = 20.0f;            // a speed below this, in units per second, is not a run
+    private const float SpeedAgreementTolerance = 0.05f;    // two consecutive pair speeds agree when they differ by no more than this fraction of the larger one
+    private const float SpeedChangeBand = 0.05f;            // a reading changes the stored run speed only when it differs from it by more than this fraction of it
+    private const uint ReadingsToChangeSpeed = 3;           // readings in a row on the same side of the band that it takes to change the stored run speed
+
     private readonly SlotId _sequenceSlot;
     private readonly SlotId _playerIdSlot;
     private readonly SlotId _xPosSlot;
@@ -195,8 +196,13 @@ public class HandleClientUpdate : OpcodeHandler
     ///////////////////////////////////////////////////////////////////////////////////////////////
     // UpdateEffectiveRunSpeed
     //
-    // Measures a character's run speed from its position updates.  Must run before the new
-    // position is stored on the character.
+    // Measures a character's top run speed from its position updates.  An update that moves the
+    // character gives a speed from the distance moved and the time since the last such update.
+    // When two consecutive speeds are at or above MinimumRunSpeed and agree within
+    // SpeedAgreementTolerance, their mean is a reading.  A reading within SpeedChangeBand of the
+    // effective run speed changes nothing.  ReadingsToChangeSpeed readings in a row above the
+    // band, or in a row below it, replace it.  The value is stored as a whole number.  Must run
+    // before the new position is stored on the character.
     //
     // character:  The character the update is for.
     // xPos:       The x coordinate in the update.
@@ -206,71 +212,203 @@ public class HandleClientUpdate : OpcodeHandler
     private void UpdateEffectiveRunSpeed(Character character, float xPos, float yPos, DateTime timestamp)
     {
         DateTime? previousTime = character.LastPositionUpdateTime;
-        character.LastPositionUpdateTime = timestamp;
-
         Position? lastPosition = character.CurrentPosition;
+
         if ((previousTime.HasValue == false) || (lastPosition == null))
         {
-            character.PreviousSecondDistance = null;
-            character.EarlierSecondDistance = null;
-            DebugLog.Write(LogChannel.Opcodes, _opcodeName + ".UpdateEffectiveRunSpeed: '" + character.Name
-                + "' has no earlier update to measure from.", LogLevel.Trace);
-            return;
-        }
-
-        double gapMilliseconds = (timestamp - previousTime.Value).TotalMilliseconds;
-        if ((gapMilliseconds < MinimumSecondGapMs) || (gapMilliseconds > MaximumSecondGapMs))
-        {
-            character.PreviousSecondDistance = null;
-            character.EarlierSecondDistance = null;
-            DebugLog.Write(LogChannel.Opcodes, _opcodeName + ".UpdateEffectiveRunSpeed: '" + character.Name
-                + "' gap " + gapMilliseconds.ToString("F0") + " ms is not one second, count restarted.",
-                LogLevel.Trace);
+            character.LastPositionUpdateTime = timestamp;
+            character.PreviousSpeedSample = null;
+            if (DataLogRunSpeed)
+            {
+                DebugLog.Write(LogChannel.Movement, _opcodeName + ".UpdateEffectiveRunSpeed: '" + character.Name
+                    + "' has no earlier update to measure from.", LogLevel.Info);
+            }
             return;
         }
 
         float deltaX = xPos - lastPosition.X;
         float deltaY = yPos - lastPosition.Y;
         float distance = MathF.Sqrt((deltaX * deltaX) + (deltaY * deltaY));
-
-        float? previous = character.PreviousSecondDistance;
-        float? earlier = character.EarlierSecondDistance;
-        character.EarlierSecondDistance = previous;
-        character.PreviousSecondDistance = distance;
-
-        if ((previous.HasValue == false) || (earlier.HasValue == false))
+        if (distance < MinimumMoveThreshold)
         {
             DebugLog.Write(LogChannel.Opcodes, _opcodeName + ".UpdateEffectiveRunSpeed: '" + character.Name
-                + "' one-second distance " + distance.ToString("F1") + ", fewer than three so far.", LogLevel.Trace);
+                + "' moved " + distance.ToString("F2") + " units, less than " + MinimumMoveThreshold
+                + " units, no speed taken.", LogLevel.Trace);
             return;
         }
 
-        float lowest = MathF.Min(distance, MathF.Min(previous.Value, earlier.Value));
-        float highest = MathF.Max(distance, MathF.Max(previous.Value, earlier.Value));
-        if (lowest < MinimumRunDistance)
+        character.LastPositionUpdateTime = timestamp;
+
+        double gapMilliseconds = (timestamp - previousTime.Value).TotalMilliseconds;
+        if ((gapMilliseconds <= 0.0) || (gapMilliseconds > MaximumUpdateGapMs))
         {
-            DebugLog.Write(LogChannel.Opcodes, _opcodeName + ".UpdateEffectiveRunSpeed: '" + character.Name
-                + "' distances " + earlier.Value.ToString("F1") + ", " + previous.Value.ToString("F1") + ", "
-                + distance.ToString("F1") + " include one below " + MinimumRunDistance + ", not a run.",
-                LogLevel.Trace);
+            character.PreviousSpeedSample = null;
+            if (DataLogRunSpeed)
+            {
+                DebugLog.Write(LogChannel.Movement, _opcodeName + ".UpdateEffectiveRunSpeed: '" + character.Name
+                    + "' gap " + gapMilliseconds.ToString("F0") + " ms is not between 0 and "
+                    + MaximumUpdateGapMs.ToString("F0") + " ms, no speed taken.", LogLevel.Info);
+            }
             return;
         }
 
-        if ((highest - lowest) > (highest * SteadyDistanceTolerance))
+        float speed = distance / (float)(gapMilliseconds / 1000.0);
+        if (speed < MinimumRunSpeed)
         {
-            DebugLog.Write(LogChannel.Opcodes, _opcodeName + ".UpdateEffectiveRunSpeed: '" + character.Name
-                + "' distances " + earlier.Value.ToString("F1") + ", " + previous.Value.ToString("F1") + ", "
-                + distance.ToString("F1") + " are not steady.", LogLevel.Trace);
+            character.PreviousSpeedSample = null;
+            if (DataLogRunSpeed)
+            {
+                DebugLog.Write(LogChannel.Movement, _opcodeName + ".UpdateEffectiveRunSpeed: '" + character.Name
+                    + "' moved " + distance.ToString("F1") + " units in " + gapMilliseconds.ToString("F0")
+                    + " ms, speed " + speed.ToString("F1") + " units per second is below "
+                    + MinimumRunSpeed.ToString("F1") + " units per second, not a run, no speed taken.",
+                    LogLevel.Info);
+            }
             return;
         }
 
-        float speed = (distance + previous.Value + earlier.Value) / 3.0f;
-        character.EffectiveRunSpeed = speed;
-        DebugLog.Write(LogChannel.Opcodes, _opcodeName + ".UpdateEffectiveRunSpeed: '" + character.Name
-            + "' effective run speed " + speed.ToString("F1") + " units per second from distances "
-            + earlier.Value.ToString("F1") + ", " + previous.Value.ToString("F1") + ", " + distance.ToString("F1")
-            + ".", LogLevel.Trace);
+        float? previousSpeed = character.PreviousSpeedSample;
+        character.PreviousSpeedSample = speed;
+
+        if (previousSpeed.HasValue == false)
+        {
+            if (DataLogRunSpeed)
+            {
+                DebugLog.Write(LogChannel.Movement, _opcodeName + ".UpdateEffectiveRunSpeed: '" + character.Name
+                    + "' moved " + distance.ToString("F1") + " units"
+                    + " in " + gapMilliseconds.ToString("F0") + " ms"
+                    + ", speed " + speed.ToString("F1") + " units per second"
+                    + ", no previous pair to compare with, no reading taken.", LogLevel.Info);
+            }
+            return;
+        }
+
+        float higherSpeed = MathF.Max(speed, previousSpeed.Value);
+        float lowerSpeed = MathF.Min(speed, previousSpeed.Value);
+        if ((higherSpeed - lowerSpeed) > (higherSpeed * SpeedAgreementTolerance))
+        {
+            if (DataLogRunSpeed)
+            {
+                DebugLog.Write(LogChannel.Movement, _opcodeName + ".UpdateEffectiveRunSpeed: '" + character.Name
+                    + "' moved " + distance.ToString("F1") + " units"
+                    + " in " + gapMilliseconds.ToString("F0") + " ms"
+                    + ", speed " + speed.ToString("F1") + " units per second"
+                    + " and previous pair speed " + previousSpeed.Value.ToString("F1") + " units per second"
+                    + " differ by more than " + (SpeedAgreementTolerance * 100.0f).ToString("F0") + "%"
+                    + ", no reading taken.", LogLevel.Info);
+            }
+            return;
+        }
+
+        float reading = (speed + previousSpeed.Value) / 2.0f;
+        float roundedReading = MathF.Round(reading, MidpointRounding.AwayFromZero);
+        float? currentSpeed = character.EffectiveRunSpeed;
+        if (currentSpeed.HasValue == false)
+        {
+            character.EffectiveRunSpeed = roundedReading;
+            character.HighSpeedReadingCount = 0;
+            character.LowSpeedReadingCount = 0;
+            if (DataLogRunSpeed)
+            {
+                DebugLog.Write(LogChannel.Movement, _opcodeName + ".UpdateEffectiveRunSpeed: '" + character.Name
+                    + "' pair speeds " + previousSpeed.Value.ToString("F1") + " units per second"
+                    + " and " + speed.ToString("F1") + " units per second"
+                    + " give a reading of " + reading.ToString("F1") + " units per second"
+                    + ", no effective run speed yet, set to " + roundedReading.ToString("F1")
+                    + " units per second.", LogLevel.Info);
+            }
+            return;
+        }
+
+        float bandSize = currentSpeed.Value * SpeedChangeBand;
+        if (reading > (currentSpeed.Value + bandSize))
+        {
+            uint highReadingCount = character.HighSpeedReadingCount + 1;
+            character.LowSpeedReadingCount = 0;
+            if (highReadingCount < ReadingsToChangeSpeed)
+            {
+                character.HighSpeedReadingCount = highReadingCount;
+                if (DataLogRunSpeed)
+                {
+                    DebugLog.Write(LogChannel.Movement, _opcodeName + ".UpdateEffectiveRunSpeed: '" + character.Name
+                        + "' pair speeds " + previousSpeed.Value.ToString("F1") + " units per second"
+                        + " and " + speed.ToString("F1") + " units per second"
+                        + " give a reading of " + reading.ToString("F1") + " units per second"
+                        + ", more than " + (SpeedChangeBand * 100.0f).ToString("F0") + "%"
+                        + " above effective run speed " + currentSpeed.Value.ToString("F1") + " units per second"
+                        + ", high reading " + highReadingCount + " of " + ReadingsToChangeSpeed
+                        + ", no change.", LogLevel.Info);
+                }
+                return;
+            }
+
+            character.EffectiveRunSpeed = roundedReading;
+            character.HighSpeedReadingCount = 0;
+            if (DataLogRunSpeed)
+            {
+                DebugLog.Write(LogChannel.Movement, _opcodeName + ".UpdateEffectiveRunSpeed: '" + character.Name
+                    + "' pair speeds " + previousSpeed.Value.ToString("F1") + " units per second"
+                    + " and " + speed.ToString("F1") + " units per second"
+                    + " give a reading of " + reading.ToString("F1") + " units per second"
+                    + ", more than " + (SpeedChangeBand * 100.0f).ToString("F0") + "%"
+                    + " above effective run speed " + currentSpeed.Value.ToString("F1") + " units per second"
+                    + ", high reading " + highReadingCount + " of " + ReadingsToChangeSpeed
+                    + ", changed to " + roundedReading.ToString("F1") + " units per second.", LogLevel.Info);
+            }
+            return;
+        }
+
+        if (reading >= (currentSpeed.Value - bandSize))
+        {
+            character.HighSpeedReadingCount = 0;
+            character.LowSpeedReadingCount = 0;
+            if (DataLogRunSpeed)
+            {
+                DebugLog.Write(LogChannel.Movement, _opcodeName + ".UpdateEffectiveRunSpeed: '" + character.Name
+                    + "' pair speeds " + previousSpeed.Value.ToString("F1") + " units per second"
+                    + " and " + speed.ToString("F1") + " units per second"
+                    + " give a reading of " + reading.ToString("F1") + " units per second"
+                    + ", within " + (SpeedChangeBand * 100.0f).ToString("F0") + "%"
+                    + " of effective run speed " + currentSpeed.Value.ToString("F1") + " units per second"
+                    + ", no change.", LogLevel.Info);
+            }
+            return;
+        }
+
+        uint lowReadingCount = character.LowSpeedReadingCount + 1;
+        character.HighSpeedReadingCount = 0;
+        if (lowReadingCount < ReadingsToChangeSpeed)
+        {
+            character.LowSpeedReadingCount = lowReadingCount;
+            if (DataLogRunSpeed)
+            {
+                DebugLog.Write(LogChannel.Movement, _opcodeName + ".UpdateEffectiveRunSpeed: '" + character.Name
+                    + "' pair speeds " + previousSpeed.Value.ToString("F1") + " units per second"
+                    + " and " + speed.ToString("F1") + " units per second"
+                    + " give a reading of " + reading.ToString("F1") + " units per second"
+                    + ", more than " + (SpeedChangeBand * 100.0f).ToString("F0") + "%"
+                    + " below effective run speed " + currentSpeed.Value.ToString("F1") + " units per second"
+                    + ", low reading " + lowReadingCount + " of " + ReadingsToChangeSpeed
+                    + ", no change.", LogLevel.Info);
+            }
+            return;
+        }
+
+        character.EffectiveRunSpeed = roundedReading;
+        character.LowSpeedReadingCount = 0;
+        if (DataLogRunSpeed)
+        {
+            DebugLog.Write(LogChannel.Movement, _opcodeName + ".UpdateEffectiveRunSpeed: '" + character.Name
+                + "' pair speeds " + previousSpeed.Value.ToString("F1") + " units per second"
+                + " and " + speed.ToString("F1") + " units per second"
+                + " give a reading of " + reading.ToString("F1") + " units per second"
+                + ", more than " + (SpeedChangeBand * 100.0f).ToString("F0") + "%"
+                + " below effective run speed " + currentSpeed.Value.ToString("F1") + " units per second"
+                + ", low reading " + lowReadingCount + " of " + ReadingsToChangeSpeed
+                + ", changed to " + roundedReading.ToString("F1") + " units per second.", LogLevel.Info);
+        }
     }
+
 
     ///////////////////////////////////////////////////////////////////////////////////////////////
     // Describe

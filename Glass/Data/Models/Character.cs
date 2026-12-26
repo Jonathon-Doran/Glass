@@ -132,9 +132,10 @@ public class Character : Entity
 
     // These four are used to calculate runspeed dynamically from position updates over time
     public float? EffectiveRunSpeed { get; set; }           // measured run speed in units per second; persisted
+    public float? PreviousSpeedSample { get; set; }         // speed of the previous pair of position updates in units per second; null when that pair gave none; not persisted
+    public uint LowSpeedReadingCount { get; set; }          // speed readings in a row that were below the band around EffectiveRunSpeed; not persisted
+    public uint HighSpeedReadingCount { get; set; }         // speed readings in a row that were above the band around EffectiveRunSpeed; not persisted
     public DateTime? LastPositionUpdateTime { get; set; }   // time of the last position update; not persisted
-    public float? PreviousSecondDistance { get; set; }      // distance of the latest one-second update; not persisted
-    public float? EarlierSecondDistance { get; set; }       // distance of the one-second update before it; not persisted
 
     public SpellId[] SpellBook { get; set; } = Array.Empty<SpellId>();
     public SpellId[] SpellGems { get; set; } = Array.Empty<SpellId>();
