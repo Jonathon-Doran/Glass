@@ -126,7 +126,6 @@ public class Character : Entity
     public ulong? Gold { get; set; }
     public ulong? Silver { get; set; }
     public ulong? Copper { get; set; }
-    public float? Heading { get; set; }         // in degrees
     public EntityId TargetId { get; set; } = EntityId.None;     // the entity this character has targeted; None when there is no target
     public float? RunSpeed { get; set; }        // run speed; null until one arrives
 

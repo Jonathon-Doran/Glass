@@ -637,6 +637,32 @@ public partial class MainWindow : Window
                     StartApproach(character, stoppingDistance);
                     break;
                 }
+            case "behind":
+                {
+                    if (parts.Length < 3)
+                    {
+                        DebugLog.Write(LogChannel.Console, "Usage: /behind <character name> <distance>", LogLevel.Info);
+                        break;
+                    }
+
+                    float distance;
+                    if ((float.TryParse(parts[2], out distance) == false) || (distance <= 0.0f))
+                    {
+                        DebugLog.Write(LogChannel.Console, "behind: '" + parts[2] + "' is not a distance above 0.", LogLevel.Info);
+                        break;
+                    }
+
+                    Character? character = CharacterRepository.Instance.GetByName(parts[1]);
+                    if (character == null)
+                    {
+                        DebugLog.Write(LogChannel.Console, "No character named '" + parts[1] + "'.", LogLevel.Info);
+                        break;
+                    }
+
+                    StartBehind(character, distance);
+                    break;
+                }
+
             default:
                 DebugLog.Write(LogChannel.Console, $"Unknown command: {parts[0]}", LogLevel.Info);
                 ShowLocalCommandUsage();
@@ -655,6 +681,7 @@ public partial class MainWindow : Window
         DebugLog.Write(LogChannel.Console, "unignore <name>:  the healing agent stops ignoring a character", LogLevel.Info);
         DebugLog.Write(LogChannel.Console, "loct:  print the position and heading stored for the current character's target", LogLevel.Info);
         DebugLog.Write(LogChannel.Console, "approach <name> <distance>:  move a character to within a distance (in units) of its target", LogLevel.Info);
+        DebugLog.Write(LogChannel.Console, "behind <name> <distance>:  move a character to a distance (in units) behind its target and face it", LogLevel.Info);
     }
 
     //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -1463,34 +1490,34 @@ public partial class MainWindow : Window
 
         string positionText = "no position stored";
         string headingText = "no heading stored";
-
-        Spawn? targetSpawn = target as Spawn;
-        Character? targetCharacter = target as Character;
+        string distanceText = "no distance";
 
         if (target.CurrentPosition != null)
         {
             positionText = "x " + target.CurrentPosition.X.ToString("F2") + ", y "
                 + target.CurrentPosition.Y.ToString("F2") + ", z "
                 + target.CurrentPosition.Z.ToString("F2") + " (game units)";
+
+            if (character.CurrentPosition != null)
+            {
+                float deltaX = target.CurrentPosition.X - character.CurrentPosition.X;
+                float deltaY = target.CurrentPosition.Y - character.CurrentPosition.Y;
+                float distance = MathF.Sqrt((deltaX * deltaX) + (deltaY * deltaY));
+                distanceText = "distance " + distance.ToString("F1") + " game units";
+            }
+            else
+            {
+                distanceText = "no distance because " + character.Name + " has no position stored";
+            }
         }
 
-        if (targetSpawn != null)
+        if (target.Heading.HasValue)
         {
-            if (targetSpawn.Heading.HasValue)
-            {
-                headingText = "heading " + targetSpawn.Heading.Value.ToString("F1") + " degrees";
-            }
-        }
-        else if (targetCharacter != null)
-        {
-            if (targetCharacter.Heading.HasValue)
-            {
-                headingText = "heading " + targetCharacter.Heading.Value.ToString("F1") + " degrees";
-            }
+            headingText = "heading " + target.Heading.Value.ToString("F1") + " degrees";
         }
 
         DebugLog.Write(LogChannel.Console, character.Name + " targets " + target.Name + ": " + positionText + ", "
-            + headingText + ".", LogLevel.Info);
+            + headingText + ", " + distanceText + ".", LogLevel.Info);
         DebugLog.Write(LogChannel.General, "MainWindow.ReportTargetLocation: reported '" + target.Name
             + "' entityId=" + target.EntityId + " as the target of '" + character.Name + "'", LogLevel.Trace);
     }
@@ -1539,4 +1566,49 @@ public partial class MainWindow : Window
 
         approachThread.Start();
     }
+    //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+    // StartBehind
+    //
+    // Temporary test command.  Starts a worker thread that moves a character to a point behind its current target and
+    // turns it to face the target, and writes the outcome to the Glass console when the move ends.
+    //
+    // character:  The character to move.
+    // distance:   The distance behind the target, in units.
+    //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+    private void StartBehind(Character character, float distance)
+    {
+        if (character.TargetId.Exists == false)
+        {
+            DebugLog.Write(LogChannel.Console, character.Name + " has no target.", LogLevel.Info);
+            DebugLog.Write(LogChannel.General, "MainWindow.StartBehind: '" + character.Name
+                + "' has no target; nothing started", LogLevel.Trace);
+            return;
+        }
+
+        Thread behindThread = new Thread(() =>
+        {
+            bool behind = Positioner.MoveBehind(character, distance);
+            if (behind)
+            {
+                DebugLog.Write(LogChannel.Console, character.Name + " is behind the target.", LogLevel.Info);
+            }
+            else
+            {
+                DebugLog.Write(LogChannel.Console, character.Name + " did not get behind the target.", LogLevel.Info);
+            }
+
+            DebugLog.Write(LogChannel.General, "MainWindow.StartBehind: move behind by '" + character.Name
+                + "' ended, behind " + behind + ".", LogLevel.Trace);
+        });
+        behindThread.IsBackground = true;
+        behindThread.Name = "Behind";
+
+        DebugLog.Write(LogChannel.Console, "Moving " + character.Name + " to " + distance.ToString("F1")
+            + " units behind the target.", LogLevel.Info);
+        DebugLog.Write(LogChannel.General, "MainWindow.StartBehind: starting move behind by '" + character.Name
+            + "' to " + distance.ToString("F1") + " units.", LogLevel.Trace);
+
+        behindThread.Start();
+    }
+
 }

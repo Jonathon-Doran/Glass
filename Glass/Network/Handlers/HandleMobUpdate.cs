@@ -104,6 +104,9 @@ public class HandleMobUpdate : OpcodeHandler
             yPos = _extractor.GetFloatAt(_yPosSlot);
             zPos = _extractor.GetFloatAt(_zPosSlot);
 
+            uint headingRaw = _extractor.GetUIntAt(_headingSlot);
+            float heading = (headingRaw / 16.0f) * 360.0f / 2048.0f;
+
             ZoneId wireZone = metadata.Session.ZoneId;
 
             Entity? entity = ZoneRepository.Instance.LookupEntity(wireZone, spawnId);
@@ -125,6 +128,7 @@ public class HandleMobUpdate : OpcodeHandler
             }
 
             spawn.UpdatePosition(new Position(xPos, yPos, zPos));
+            spawn.Heading = heading;
             spawn.Observed = metadata.Timestamp;
         }
         finally
@@ -165,6 +169,7 @@ public class HandleMobUpdate : OpcodeHandler
             float yPos = _extractor.GetFloatAt(_yPosSlot);
             float zPos = _extractor.GetFloatAt(_zPosSlot);
             uint headingRaw = _extractor.GetUIntAt(_headingSlot);
+            float heading = (headingRaw / 16.0f) * 360.0f / 2048.0f;
 
             mobName = ZoneRepository.Instance.LookupSpawnName(zoneId, spawnId);
 
@@ -180,8 +185,7 @@ public class HandleMobUpdate : OpcodeHandler
 
             root.AddChild(positionNode);
 
-            FieldNodes.AddLabeledNode(_extractor, _headingSlot, "raw heading: " + headingRaw + " (0x" +
-                headingRaw.ToString("X4") + ")", root);
+            FieldNodes.AddLabeledNode(_extractor, _headingSlot, "Heading: " + heading + " degrees", root);
         }
         finally
         {

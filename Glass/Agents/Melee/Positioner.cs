@@ -336,21 +336,21 @@ public static class Positioner
         }
     }
     //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-    // ApproachPosition
+    // RunToPosition
     //
-    // Moves a character to within a distance of a position, on the calling thread.  It faces the position, holds the
-    // run key for the time the remaining distance calls for at the character's run speed, waits, reads the position
-    // again, and repeats until the character is at or inside the stopping distance or the maximum number of moves
-    // has been made.  Once in range it faces the position again.
+    // Runs the character in straight moves toward a point until it is within the arrival distance of it.  Before each
+    // move the character turns to face the point, and the run key is held for the time the measured run speed needs to
+    // cover the remaining distance.  The character is not turned again after it arrives.
     //
-    // character:         The character to move.
-    // x:                 The x coordinate of the position to approach.
-    // y:                 The y coordinate of the position to approach.
-    // stoppingDistance:  The distance from the position, in units, at or inside which the character is close enough.
+    // character:        The character to move
+    // x:                The x coordinate of the point
+    // y:                The y coordinate of the point
+    // arrivalDistance:  The distance from the point, in game units, at which the character has arrived
     //
-    // Returns:  True when the character is at or inside the stopping distance.
+    // Returns:          true when the character is within the arrival distance, false when it has no position, could
+    //                   not face the point, or used all of its moves
     //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-    public static bool ApproachPosition(Character character, float x, float y, float stoppingDistance)
+    private static bool RunToPosition(Character character, float x, float y, float arrivalDistance)
     {
         const uint MaximumMoves = 6;                    // moves made before giving up
         const uint MinimumHoldMilliseconds = 50;        // shortest run key hold; it moves the character about one step
@@ -363,8 +363,8 @@ public static class Positioner
             Position? position = character.CurrentPosition;
             if (position == null)
             {
-                DebugLog.Write(LogChannel.General, "Positioner.ApproachPosition: " + character.Name
-                    + " has no position stored, cannot approach (" + x.ToString("F2") + "," + y.ToString("F2") + ").",
+                DebugLog.Write(LogChannel.General, "Positioner.RunToPosition: " + character.Name
+                    + " has no position stored, cannot run to (" + x.ToString("F2") + "," + y.ToString("F2") + ").",
                     LogLevel.Warn);
                 return false;
             }
@@ -372,30 +372,29 @@ public static class Positioner
             float deltaX = x - position.X;
             float deltaY = y - position.Y;
             float distance = MathF.Sqrt((deltaX * deltaX) + (deltaY * deltaY));
-            if (distance <= stoppingDistance)
+            if (distance <= arrivalDistance)
             {
-                bool facing = FacePosition(character, x, y);
-                DebugLog.Write(LogChannel.General, "Positioner.ApproachPosition: " + character.Name
+                DebugLog.Write(LogChannel.General, "Positioner.RunToPosition: " + character.Name
                     + " is " + distance.ToString("F1") + " units"
                     + " from (" + x.ToString("F2") + "," + y.ToString("F2") + ")"
-                    + ", at or inside " + stoppingDistance.ToString("F1") + " units"
-                    + " after " + movesMade + " moves, facing result " + facing + ".", defaultLoglevel);
+                    + ", at or inside " + arrivalDistance.ToString("F1") + " units"
+                    + " after " + movesMade + " moves.", defaultLoglevel);
                 return true;
             }
 
             if (movesMade >= MaximumMoves)
             {
-                DebugLog.Write(LogChannel.General, "Positioner.ApproachPosition: " + character.Name
+                DebugLog.Write(LogChannel.General, "Positioner.RunToPosition: " + character.Name
                     + " is " + distance.ToString("F1") + " units"
                     + " from (" + x.ToString("F2") + "," + y.ToString("F2") + ")"
-                    + ", still outside " + stoppingDistance.ToString("F1") + " units"
+                    + ", still outside " + arrivalDistance.ToString("F1") + " units"
                     + " after " + movesMade + " moves, giving up.", defaultLoglevel);
                 return false;
             }
 
             if (FacePosition(character, x, y) == false)
             {
-                DebugLog.Write(LogChannel.General, "Positioner.ApproachPosition: " + character.Name
+                DebugLog.Write(LogChannel.General, "Positioner.RunToPosition: " + character.Name
                     + " could not face (" + x.ToString("F2") + "," + y.ToString("F2") + "), not moving.",
                     LogLevel.Warn);
                 return false;
@@ -408,23 +407,23 @@ public static class Positioner
             }
             else
             {
-                DebugLog.Write(LogChannel.General, "Positioner.ApproachPosition: " + character.Name
+                DebugLog.Write(LogChannel.General, "Positioner.RunToPosition: " + character.Name
                     + " has no measured run speed, using " + DefaultRunSpeed.ToString("F1") + " units per second.",
                     defaultLoglevel);
             }
 
-            float remainingDistance = distance - stoppingDistance;
+            float remainingDistance = distance - arrivalDistance;
             uint holdMilliseconds = (uint)MathF.Round((remainingDistance / runSpeed) * 1000.0f);
             if (holdMilliseconds < MinimumHoldMilliseconds)
             {
-                DebugLog.Write(LogChannel.General, "Positioner.ApproachPosition: " + character.Name
+                DebugLog.Write(LogChannel.General, "Positioner.RunToPosition: " + character.Name
                     + " hold of " + holdMilliseconds + " ms is below the minimum, using "
                     + MinimumHoldMilliseconds + " ms.", defaultLoglevel);
                 holdMilliseconds = MinimumHoldMilliseconds;
             }
 
             movesMade = movesMade + 1;
-            DebugLog.Write(LogChannel.General, "Positioner.ApproachPosition: " + character.Name
+            DebugLog.Write(LogChannel.General, "Positioner.RunToPosition: " + character.Name
                 + " is " + distance.ToString("F1") + " units"
                 + " from (" + x.ToString("F2") + "," + y.ToString("F2") + ")"
                 + ", running " + remainingDistance.ToString("F1") + " units"
@@ -441,7 +440,120 @@ public static class Positioner
                 SessionKeyboard.Release(sessionName, RunForwardKey);
             }
 
-            DebugLog.Write(LogChannel.General, "Positioner.ApproachPosition: " + RunForwardKey + " released in "
+            DebugLog.Write(LogChannel.General, "Positioner.RunToPosition: " + RunForwardKey + " released in "
+                + sessionName + " after " + holdMilliseconds + " ms, waiting " + PositionWaitMilliseconds
+                + " ms.", defaultLoglevel);
+
+            Thread.Sleep((int)PositionWaitMilliseconds);
+        }
+    }
+
+    //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+    // MoveToPosition
+    //
+    // Moves a character to within a distance of a position, on the calling thread.  It faces the position, holds the
+    // run key for the time the remaining distance calls for at the character's run speed, waits, reads the position
+    // again, and repeats until the character is at or inside the stopping distance or the maximum number of moves
+    // has been made.
+    //
+    // character:         The character to move.
+    // x:                 The x coordinate of the position to approach.
+    // y:                 The y coordinate of the position to approach.
+    // stoppingDistance:  The distance from the position, in units, at or inside which the character is close enough.
+    //
+    // Returns:  True when the character is at or inside the stopping distance.
+    //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+    public static bool MoveToPosition(Character character, float x, float y, float stoppingDistance)
+    {
+        const uint MaximumMoves = 6;                    // moves made before giving up
+        const uint MinimumHoldMilliseconds = 50;        // shortest run key hold; it moves the character about one step
+        const string RunForwardKey = "Up";              // key that runs the character forward
+
+        string sessionName = "is" + character.AccountId;
+        uint movesMade = 0;
+        while (true)
+        {
+            Position? position = character.CurrentPosition;
+            if (position == null)
+            {
+                DebugLog.Write(LogChannel.General, "Positioner.MoveToPosition: " + character.Name
+                    + " has no position stored, cannot approach (" + x.ToString("F2") + "," + y.ToString("F2") + ").",
+                    LogLevel.Warn);
+                return false;
+            }
+
+            float deltaX = x - position.X;
+            float deltaY = y - position.Y;
+            float distance = MathF.Sqrt((deltaX * deltaX) + (deltaY * deltaY));
+            if (distance <= stoppingDistance)
+            {
+                DebugLog.Write(LogChannel.General, "Positioner.MoveToPosition: " + character.Name
+                    + " is " + distance.ToString("F1") + " units"
+                    + " from (" + x.ToString("F2") + "," + y.ToString("F2") + ")"
+                    + ", at or inside " + stoppingDistance.ToString("F1") + " units"
+                    + " after " + movesMade + " moves.", defaultLoglevel);
+                return true;
+            }
+
+            if (movesMade >= MaximumMoves)
+            {
+                DebugLog.Write(LogChannel.General, "Positioner.MoveToPosition: " + character.Name
+                    + " is " + distance.ToString("F1") + " units"
+                    + " from (" + x.ToString("F2") + "," + y.ToString("F2") + ")"
+                    + ", still outside " + stoppingDistance.ToString("F1") + " units"
+                    + " after " + movesMade + " moves, giving up.", defaultLoglevel);
+                return false;
+            }
+
+            if (FacePosition(character, x, y) == false)
+            {
+                DebugLog.Write(LogChannel.General, "Positioner.MoveToPosition: " + character.Name
+                    + " could not face (" + x.ToString("F2") + "," + y.ToString("F2") + "), not moving.",
+                    LogLevel.Warn);
+                return false;
+            }
+
+            float runSpeed = DefaultRunSpeed;
+            if (character.EffectiveRunSpeed.HasValue)
+            {
+                runSpeed = character.EffectiveRunSpeed.Value;
+            }
+            else
+            {
+                DebugLog.Write(LogChannel.General, "Positioner.MoveToPosition: " + character.Name
+                    + " has no measured run speed, using " + DefaultRunSpeed.ToString("F1") + " units per second.",
+                    defaultLoglevel);
+            }
+
+            float remainingDistance = distance - stoppingDistance;
+            uint holdMilliseconds = (uint)MathF.Round((remainingDistance / runSpeed) * 1000.0f);
+            if (holdMilliseconds < MinimumHoldMilliseconds)
+            {
+                DebugLog.Write(LogChannel.General, "Positioner.MoveToPosition: " + character.Name
+                    + " hold of " + holdMilliseconds + " ms is below the minimum, using "
+                    + MinimumHoldMilliseconds + " ms.", defaultLoglevel);
+                holdMilliseconds = MinimumHoldMilliseconds;
+            }
+
+            movesMade = movesMade + 1;
+            DebugLog.Write(LogChannel.General, "Positioner.MoveToPosition: " + character.Name
+                + " is " + distance.ToString("F1") + " units"
+                + " from (" + x.ToString("F2") + "," + y.ToString("F2") + ")"
+                + ", running " + remainingDistance.ToString("F1") + " units"
+                + " at " + runSpeed.ToString("F1") + " units per second"
+                + " (" + holdMilliseconds + " ms), move " + movesMade + ".", defaultLoglevel);
+
+            SessionKeyboard.Hold(sessionName, RunForwardKey);
+            try
+            {
+                Thread.Sleep((int)holdMilliseconds);
+            }
+            finally
+            {
+                SessionKeyboard.Release(sessionName, RunForwardKey);
+            }
+
+            DebugLog.Write(LogChannel.General, "Positioner.MoveToPosition: " + RunForwardKey + " released in "
                 + sessionName + " after " + holdMilliseconds + " ms, waiting " + PositionWaitMilliseconds
                 + " ms.", defaultLoglevel);
 
@@ -475,6 +587,136 @@ public static class Positioner
         DebugLog.Write(LogChannel.General, "Positioner.ApproachTarget: " + character.Name + " to approach " + targetName
             + " at (" + targetX.ToString("F2") + "," + targetY.ToString("F2") + ") to within "
             + stoppingDistance.ToString("F1") + " units.", defaultLoglevel);
-        return ApproachPosition(character, targetX, targetY, stoppingDistance);
+        if (MoveToPosition(character, targetX, targetY, stoppingDistance) == false)
+        {
+            DebugLog.Write(LogChannel.General, "Positioner.ApproachTarget: " + character.Name + " did not get within "
+                + stoppingDistance.ToString("F1") + " units of " + targetName + ", not turning.", defaultLoglevel);
+            return false;
+        }
+
+        if (FaceTarget(character) == false)
+        {
+            DebugLog.Write(LogChannel.General, "Positioner.ApproachTarget: " + character.Name + " is within "
+                + stoppingDistance.ToString("F1") + " units of " + targetName + " but could not face it.",
+                LogLevel.Warn);
+            return true;
+        }
+
+        DebugLog.Write(LogChannel.General, "Positioner.ApproachTarget: " + character.Name + " is within "
+            + stoppingDistance.ToString("F1") + " units of " + targetName + " and facing it.", defaultLoglevel);
+        return true;
+    }
+
+    //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+    // MoveBehind
+    //
+    // Moves a character to the point behind its target, then turns it to face the target.  The target's position and
+    // heading are read once.  A character in front of the target first moves to the point beside the target on the
+    // side it is already on, so that its path does not cross the target.
+    //
+    // character:  The character to move.
+    // distance:   The distance behind the target, in game units.
+    //
+    // Returns:  True when the character reached the point behind its target.
+    //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+    public static bool MoveBehind(Character character, float distance)
+    {
+        const float ArrivalDistance = 3.0f;     // distance from a point, in game units, at which a leg has arrived
+
+        if (character.TargetId.Exists == false)
+        {
+            DebugLog.Write(LogChannel.General, "Positioner.MoveBehind: " + character.Name + " has no target.",
+                defaultLoglevel);
+            return false;
+        }
+
+        Entity? target = EntityRepository.Instance.Lookup(character.TargetId);
+        if (target == null)
+        {
+            DebugLog.Write(LogChannel.General, "Positioner.MoveBehind: the target of " + character.Name
+                + " is not a known entity.", defaultLoglevel);
+            return false;
+        }
+
+        Position? targetPosition = target.CurrentPosition;
+        if (targetPosition == null)
+        {
+            DebugLog.Write(LogChannel.General, "Positioner.MoveBehind: " + target.Name
+                + " has no position stored, not moving " + character.Name + ".", defaultLoglevel);
+            return false;
+        }
+
+        if (target.Heading.HasValue == false)
+        {
+            DebugLog.Write(LogChannel.General, "Positioner.MoveBehind: " + target.Name
+                + " has no heading stored, not moving " + character.Name + ".", defaultLoglevel);
+            return false;
+        }
+
+        Position? characterPosition = character.CurrentPosition;
+        if (characterPosition == null)
+        {
+            DebugLog.Write(LogChannel.General, "Positioner.MoveBehind: " + character.Name
+                + " has no position stored, not moving.", LogLevel.Warn);
+            return false;
+        }
+
+        float headingRadians = target.Heading.Value * MathF.PI / 180.0f;
+        float forwardX = MathF.Sin(headingRadians);
+        float forwardY = MathF.Cos(headingRadians);
+        float behindX = targetPosition.X - (distance * forwardX);
+        float behindY = targetPosition.Y - (distance * forwardY);
+
+        float offsetX = characterPosition.X - targetPosition.X;
+        float offsetY = characterPosition.Y - targetPosition.Y;
+        float forwardAmount = (offsetX * forwardX) + (offsetY * forwardY);
+        float sideAmount = (offsetX * forwardY) - (offsetY * forwardX);
+
+        DebugLog.Write(LogChannel.General, "Positioner.MoveBehind: " + target.Name + " at ("
+            + targetPosition.X.ToString("F2") + "," + targetPosition.Y.ToString("F2") + ") heading "
+            + target.Heading.Value.ToString("F1") + " degrees, point behind at (" + behindX.ToString("F2") + ","
+            + behindY.ToString("F2") + "), " + character.Name + " is " + forwardAmount.ToString("F1")
+            + " units ahead of it and " + sideAmount.ToString("F1") + " units to its side.", defaultLoglevel);
+
+        if (forwardAmount > 0.0f)
+        {
+            float sideSign = 1.0f;
+            if (sideAmount < 0.0f)
+            {
+                sideSign = -1.0f;
+            }
+
+            float besideX = targetPosition.X + (sideSign * distance * forwardY);
+            float besideY = targetPosition.Y - (sideSign * distance * forwardX);
+
+            DebugLog.Write(LogChannel.General, "Positioner.MoveBehind: " + character.Name + " is in front of "
+                + target.Name + ", moving first to the point beside it at (" + besideX.ToString("F2") + ","
+                + besideY.ToString("F2") + ").", defaultLoglevel);
+
+            if (MoveToPosition(character, besideX, besideY, ArrivalDistance) == false)
+            {
+                DebugLog.Write(LogChannel.General, "Positioner.MoveBehind: " + character.Name
+                    + " did not reach the point beside " + target.Name + ".", defaultLoglevel);
+                return false;
+            }
+        }
+
+        if (MoveToPosition(character, behindX, behindY, ArrivalDistance) == false)
+        {
+            DebugLog.Write(LogChannel.General, "Positioner.MoveBehind: " + character.Name
+                + " did not reach the point behind " + target.Name + ".", defaultLoglevel);
+            return false;
+        }
+
+        if (FaceTarget(character) == false)
+        {
+            DebugLog.Write(LogChannel.General, "Positioner.MoveBehind: " + character.Name + " is behind "
+                + target.Name + " but could not face it.", LogLevel.Warn);
+            return true;
+        }
+
+        DebugLog.Write(LogChannel.General, "Positioner.MoveBehind: " + character.Name + " is behind "
+            + target.Name + " and facing it.", defaultLoglevel);
+        return true;
     }
 }

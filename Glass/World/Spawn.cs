@@ -15,7 +15,6 @@ using Glass.World;
 public class Spawn : Entity
 {
     public MobId MobId;
-    public float? Heading = null;       // in degrees; null until a move update supplies one
     public ushort Level;
     public int CurrentHp;
     public int Race;
@@ -27,7 +26,7 @@ public class Spawn : Entity
     public float Unknown1;
     public uint Unknown2;
     public float Unknown3;
-    public uint C;
+    public uint Num_Quads;
     public uint Model;
     public uint Class;
     public string? LastName;

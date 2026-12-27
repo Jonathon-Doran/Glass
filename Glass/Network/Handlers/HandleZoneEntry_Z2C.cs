@@ -577,7 +577,7 @@ public class HandleZoneEntry_Z2C : OpcodeHandler
         spawn.Unknown1 = unknown27A;
         spawn.Unknown2 = unknown13D4;
         spawn.Unknown3 = unknown23A;
-        spawn.C = NumQuads;
+        spawn.Num_Quads = NumQuads;
         spawn.Model = model;
         spawn.Class = mobClass;
         spawn.LastName = lastName;

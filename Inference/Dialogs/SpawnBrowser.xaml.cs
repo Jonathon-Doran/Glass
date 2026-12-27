@@ -316,7 +316,7 @@ public class SpawnBrowserRow
         Unknown1 = spawn.Unknown1.ToString("F2");
         Unknown2 = "0x" + spawn.Unknown2.ToString("X8");
         Unknown3 = spawn.Unknown3;
-        C = spawn.C;
+        C = spawn.Num_Quads;
         Model = spawn.Model;
         Class = spawn.Class;
         LastName = spawn.LastName ?? string.Empty;

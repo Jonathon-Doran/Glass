@@ -10,6 +10,8 @@
 // CurrentHP and MaxHP are the entity's hit points as last reported.  A MaxHP of 0 means no HP has been reported,
 // which is the normal state for an entity whose HP the server does not send; CurrentHP has no meaning then.
 // CurrentPosition is the entity's position in its zone as last reported, null until one is reported.
+// Heading is the direction the entity faces, in degrees, as last reported.  It is null when none has been reported
+// or the entity has none.
 //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 public abstract class Entity
 {
@@ -21,4 +23,5 @@ public abstract class Entity
     public ulong MaxHP { get; set; } = 0;
     public bool DeathReported { get; set; } = false;
     public Position? CurrentPosition { get; set; } = null;
+    public float? Heading { get; set; } = null;
 }
