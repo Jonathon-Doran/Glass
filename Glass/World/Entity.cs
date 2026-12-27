@@ -24,4 +24,5 @@ public abstract class Entity
     public bool DeathReported { get; set; } = false;
     public Position? CurrentPosition { get; set; } = null;
     public float? Heading { get; set; } = null;
+    public EntityId TargetId { get; set; } = EntityId.None;
 }

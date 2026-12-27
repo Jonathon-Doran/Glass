@@ -1,4 +1,5 @@
-﻿using Glass.Core.Logging;
+﻿using Glass.Agents.Melee;
+using Glass.Core.Logging;
 using Glass.Core.Signals;
 using Glass.Data.Models;
 using Glass.Data.Repositories;
@@ -122,6 +123,7 @@ public class ProfileManager
         _activeProfile = profile;
         _definedSlots.Clear();
         GlassContext.KeyboardManager.LoadProfile(profile.GetId());
+        MeleeCoordinator.Instance.LoadAttackKeys();
         GlassContext.KeyboardManager.Start();
         DebugLog.Write(LogChannel.Console, "Profile loaded.", LogLevel.Info);
 
@@ -436,6 +438,12 @@ public class ProfileManager
                 {
                     DebugLog.Write(LogChannel.ISXGlass, "ProfileManager.PushCommandState: commandId=" + full.Id
                         + " step=" + step.Sequence + " is a page load, not sent.", LogLevel.Trace);
+                    continue;
+                }
+                if (step.Type == "engagement")
+                {
+                    DebugLog.Write(LogChannel.ISXGlass, "ProfileManager.PushCommandState: commandId=" + full.Id
+                        + " step=" + step.Sequence + " is an engagement step, not sent.", LogLevel.Trace);
                     continue;
                 }
 

@@ -163,6 +163,32 @@ public class KeyboardManager
     }
 
     //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+    // GetCommandByName
+    //
+    // Finds a command among the commands loaded for the profile.
+    //
+    // name:     The command's name, compared without regard to letter case.
+    //
+    // Returns:  The command, with its steps, or null when no loaded command has that name.
+    //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+    public Command? GetCommandByName(string name)
+    {
+        foreach (Command command in _commandCache.Values)
+        {
+            if (string.Equals(command.Name, name, StringComparison.OrdinalIgnoreCase))
+            {
+                DebugLog.Write(LogChannel.Input, "KeyboardManager.GetCommandByName: '" + name + "' is command id "
+                    + command.Id + ".", defaultLoglevel);
+                return command;
+            }
+        }
+
+        DebugLog.Write(LogChannel.Input, "KeyboardManager.GetCommandByName: no loaded command is named '" + name
+            + "'.", defaultLoglevel);
+        return null;
+    }
+
+    //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
     // ToggleOsd
     //
     // Publishes the device instance's active page when a profile is loaded, then publishes SignalKeyboardOsdToggled,
@@ -359,7 +385,8 @@ public class KeyboardManager
     //
     // Executes all steps of a command for the triggering device instance.
     // Relay steps (key/text) are sent to ISXGlass via cmd_execute.
-    // Page load steps are handled locally.
+    // Page load and engagement steps are handled locally.  When a toggle binding is switched
+    // off, only its engagement steps run.
     //
     // command:       The command to execute
     // instance:      The device instance that triggered the command
@@ -421,9 +448,18 @@ public class KeyboardManager
                 return;
             }
 
+            // Turn off toggle behavior
             if (!binding.IsToggled)
             {
-                DebugLog.Write(LogChannel.Input, $"KeyboardManager.ExecuteCommand: toggle off, skipping execution.", defaultLoglevel);
+                foreach (CommandStep step in command.Steps.OrderBy(s => s.Sequence))
+                {
+                    if (step.Type == "engagement")
+                    {
+                        ExecuteEngagement(false);
+                    }
+                }
+
+                DebugLog.Write(LogChannel.Input, $"KeyboardManager.ExecuteCommand: toggle off, only engagement steps run.", defaultLoglevel);
                 return;
             }
         }
@@ -506,6 +542,29 @@ public class KeyboardManager
         DebugLog.Write(LogChannel.Input, $"KeyboardManager.ExecutePageLoad: active page for {instance} set to '{page.Name}'.", defaultLoglevel);
 
         PushOsdData(instance, page);
+    }
+
+    //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+    // ExecuteEngagement
+    //
+    // Publishes an order to engage or to disengage.
+    //
+    // engage:  True to publish an order to engage, false to publish an order to disengage
+    //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+    private void ExecuteEngagement(bool engage)
+    {
+        if (engage)
+        {
+            DebugLog.Write(LogChannel.Input, "KeyboardManager.ExecuteEngagement: publishing an order to engage.",
+                defaultLoglevel);
+        }
+        else
+        {
+            DebugLog.Write(LogChannel.Input, "KeyboardManager.ExecuteEngagement: publishing an order to disengage.",
+                defaultLoglevel);
+        }
+
+        GlassContext.SignalBus.Publish(new SignalEngagementOrdered(engage));
     }
 
     //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

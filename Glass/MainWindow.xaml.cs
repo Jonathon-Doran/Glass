@@ -1587,7 +1587,7 @@ public partial class MainWindow : Window
 
         Thread behindThread = new Thread(() =>
         {
-            bool behind = Positioner.MoveBehind(character, distance);
+            bool behind = Positioner.MoveBehind(character, distance, 0.0f);
             if (behind)
             {
                 DebugLog.Write(LogChannel.Console, character.Name + " is behind the target.", LogLevel.Info);

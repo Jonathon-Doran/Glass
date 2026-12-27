@@ -126,7 +126,6 @@ public class Character : Entity
     public ulong? Gold { get; set; }
     public ulong? Silver { get; set; }
     public ulong? Copper { get; set; }
-    public EntityId TargetId { get; set; } = EntityId.None;     // the entity this character has targeted; None when there is no target
     public float? RunSpeed { get; set; }        // run speed; null until one arrives
 
     // These four are used to calculate runspeed dynamically from position updates over time

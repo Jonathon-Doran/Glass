@@ -616,10 +616,12 @@ public static class Positioner
     //
     // character:  The character to move.
     // distance:   The distance behind the target, in game units.
+    // angle:      The offset from straight behind the target, in degrees.  A positive angle moves the point toward the
+    //             target's right.
     //
     // Returns:  True when the character reached the point behind its target.
     //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-    public static bool MoveBehind(Character character, float distance)
+    public static bool MoveBehind(Character character, float distance, float angle)
     {
         const float ArrivalDistance = 3.0f;     // distance from a point, in game units, at which a leg has arrived
 
@@ -664,8 +666,9 @@ public static class Positioner
         float headingRadians = target.Heading.Value * MathF.PI / 180.0f;
         float forwardX = MathF.Sin(headingRadians);
         float forwardY = MathF.Cos(headingRadians);
-        float behindX = targetPosition.X - (distance * forwardX);
-        float behindY = targetPosition.Y - (distance * forwardY);
+        float behindRadians = (target.Heading.Value + 180.0f + angle) * MathF.PI / 180.0f;
+        float behindX = targetPosition.X + (distance * MathF.Sin(behindRadians));
+        float behindY = targetPosition.Y + (distance * MathF.Cos(behindRadians));
 
         float offsetX = characterPosition.X - targetPosition.X;
         float offsetY = characterPosition.Y - targetPosition.Y;
@@ -674,9 +677,10 @@ public static class Positioner
 
         DebugLog.Write(LogChannel.General, "Positioner.MoveBehind: " + target.Name + " at ("
             + targetPosition.X.ToString("F2") + "," + targetPosition.Y.ToString("F2") + ") heading "
-            + target.Heading.Value.ToString("F1") + " degrees, point behind at (" + behindX.ToString("F2") + ","
-            + behindY.ToString("F2") + "), " + character.Name + " is " + forwardAmount.ToString("F1")
-            + " units ahead of it and " + sideAmount.ToString("F1") + " units to its side.", defaultLoglevel);
+            + target.Heading.Value.ToString("F1") + " degrees, point behind at " + angle.ToString("F1")
+            + " degrees off center at (" + behindX.ToString("F2") + "," + behindY.ToString("F2") + "), "
+            + character.Name + " is " + forwardAmount.ToString("F1") + " units ahead of it and "
+            + sideAmount.ToString("F1") + " units to its side.", defaultLoglevel);
 
         if (forwardAmount > 0.0f)
         {
