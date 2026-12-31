@@ -148,6 +148,11 @@ public class EqClientFileGenerator
         writer.WriteLine("SpellParticleOpacity=1.000000");
         writer.WriteLine("EnvironmentParticleOpacity=1.000000");
         writer.WriteLine("ActorParticleOpacity=1.000000");
+        writer.WriteLine("UseNewUIEngine=1");
+        writer.WriteLine("AutoAFKOn=0");
+        writer.WriteLine("AcceptKickRequests=1");
+        writer.WriteLine("HasViewedHotBarHelp1=1");
+        writer.WriteLine("Log=1");
     }
 
     //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -203,6 +208,7 @@ public class EqClientFileGenerator
         writer.WriteLine("XMouseSensitivity=4");
         writer.WriteLine("YMouseSensitivity=4");
         writer.WriteLine("SavePersonaChat=0");
+        writer.WriteLine("UiScale=1.40");
     }
 
     //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -288,9 +294,9 @@ public class EqClientFileGenerator
         writer.WriteLine("User_25_Red=255");
         writer.WriteLine("User_25_Green=255");
         writer.WriteLine("User_25_Blue=255");
-        writer.WriteLine("User_26_Red=128");
-        writer.WriteLine("User_26_Green=0");
-        writer.WriteLine("User_26_Blue=128");
+        writer.WriteLine("User_26_Red=240");
+        writer.WriteLine("User_26_Green=240");
+        writer.WriteLine("User_26_Blue=0");
         writer.WriteLine("User_27_Red=255");
         writer.WriteLine("User_27_Green=255");
         writer.WriteLine("User_27_Blue=255");

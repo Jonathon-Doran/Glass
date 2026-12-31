@@ -483,7 +483,12 @@ public class KeyboardManager
             {
                 ExecutePageLoad(instance, step.Value);
             }
+            else if (step.Type == "engagement")
+            {
+                ExecuteEngagement(true);
+            }
             else
+
             {
                 DebugLog.Write(LogChannel.Input, $"KeyboardManager.ExecuteCommand: step type='{step.Type}' handled by ISXGlass.", defaultLoglevel);
             }

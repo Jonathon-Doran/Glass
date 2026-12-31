@@ -151,7 +151,7 @@ public class FocusTracker
     // Looks up the new foreground HWND in SessionRegistry.
     // Updates ActiveSession if an EQ session is found, otherwise retains the last known session.
     // Raises SessionActivated when a new EQ session gains focus.
-    // Writes the window handle and the outcome to the Glass console.
+    // Writes the current character's name to the Glass console when it changes.
     //
     // hwnd:  The handle of the window that became the foreground window.
     //
@@ -167,7 +167,7 @@ public class FocusTracker
         // Not an EQ window, so returning and leaving the previously current session marked as current
         if (session == null)
         {
-            DebugLog.Write(LogChannel.Console, "FocusTracker.OnWinEvent: foreground window " + handleText
+            DebugLog.Write(LogChannel.General, "FocusTracker.OnWinEvent: foreground window " + handleText
                 + " belongs to no session, current session stays " + currentText + ".", LogLevel.Info);
             return;
         }
@@ -175,15 +175,19 @@ public class FocusTracker
         // This session is currently the active session.  Can happen if focus switches to non-eq window and back
         if (session == ActiveSession)
         {
-            DebugLog.Write(LogChannel.Console, "FocusTracker.OnWinEvent: foreground window " + handleText
+            DebugLog.Write(LogChannel.General, "FocusTracker.OnWinEvent: foreground window " + handleText
                 + " belongs to " + session + ", which is already the current session.", LogLevel.Info);
             return;
         }
 
         ActiveSession = session;
-        DebugLog.Write(LogChannel.Console, "FocusTracker.OnWinEvent: foreground window " + handleText
+        DebugLog.Write(LogChannel.General, "FocusTracker.OnWinEvent: foreground window " + handleText
             + " belongs to " + session + ", current session changed from " + currentText + " to " + session + ".",
             LogLevel.Info);
+
+        SessionRegistry.SessionEntry? entry = GlassContext.SessionRegistry.GetSession(session);
+        string characterName = (entry == null) ? session : entry.CharacterName;
+        DebugLog.Write(LogChannel.Console, "Current character: " + characterName + ".", LogLevel.Info);
 
         SessionActivated?.Invoke(session);
     }

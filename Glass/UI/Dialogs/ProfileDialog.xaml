@@ -319,6 +319,7 @@
                         <DockPanel Grid.Row="4" Grid.ColumnSpan="3">
                             <TextBlock DockPanel.Dock="Left" Text="Label:" VerticalAlignment="Center" Width="70"/>
                             <TextBox x:Name="LabelTextBox" Width="150" HorizontalAlignment="Left"/>
+                            <CheckBox x:Name="ToggleCheckBox" Content="Toggle" VerticalAlignment="Center" Margin="16,0,0,0"/>
                             <TextBlock x:Name="RepeatIntervalLabel" Text="Interval (s):" VerticalAlignment="Center" Margin="16,0,4,0" Visibility="Collapsed"/>
                             <TextBox x:Name="RepeatIntervalTextBox" Width="80" HorizontalAlignment="Left" Margin="8,0,0,0" Visibility="Collapsed"/>
                             <CheckBox x:Name="RepeatCheckBox" Content="Repeat" VerticalAlignment="Center" Margin="16,0,0,0" Checked="RepeatCheckBox_Checked" Unchecked="RepeatCheckBox_Unchecked"/>

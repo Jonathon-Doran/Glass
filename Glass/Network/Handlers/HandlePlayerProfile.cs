@@ -344,7 +344,13 @@ public class HandlePlayerProfile : OpcodeHandler
                 {
                     GlassContext.SessionRegistry.IdentifySession(character, metadata);
                 }
-			}
+                else
+                {
+                    DebugLog.Write(LogChannel.Sessions, "HandlePlayerProfile.HandleZoneToClient: message "
+                        + metadata.MessageId + " names '" + name + "', but the session already belongs to '"
+                        + metadata.Character.Name + "'; not identified again.", LogLevel.Warn);
+                }
+            }
         }
         finally
         {

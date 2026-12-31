@@ -168,9 +168,9 @@ public class SignalBus
                     DebugLog.Write(LogChannel.SignalBus,
                         "SignalBus.Publish<" + payloadTypeName + ">: subscriber " + i
                         + " threw " + ex.GetType().Name
-                        + ": " + ex.Message);
+                        + ": " + ex.Message, LogLevel.Error);
                     DebugLog.Write(LogChannel.SignalBus,
-                        "SignalBus.Publish<" + payloadTypeName + ">: stack: " + ex.StackTrace);
+                        "SignalBus.Publish<" + payloadTypeName + ">: stack: " + ex.StackTrace, LogLevel.Error);
                 }
             }
         }
@@ -222,7 +222,7 @@ public class SignalBus
         _listsByType = new Dictionary<Type, SubscriberList>();
         _mapLock = new object();
 
-        DebugLog.Write(LogChannel.SignalBus, "SignalBus.ctor: created");
+        DebugLog.Write(LogChannel.SignalBus, "SignalBus.ctor: created", LogLevel.Trace);
     }
 
     ///////////////////////////////////////////////////////////////////////////////////////////
@@ -240,7 +240,7 @@ public class SignalBus
         if (handler == null)
         {
             DebugLog.Write(LogChannel.SignalBus,
-                "SignalBus.Subscribe<" + typeof(T).Name + ">: null handler, ignoring");
+                "SignalBus.Subscribe<" + typeof(T).Name + ">: null handler, ignoring", LogLevel.Error);
             return;
         }
 
@@ -251,13 +251,13 @@ public class SignalBus
         {
             DebugLog.Write(LogChannel.SignalBus,
                 "SignalBus.Subscribe<" + typeof(T).Name
-                + ">: added handler, subscriber count for type is now " + list.Count);
+                + ">: added handler, subscriber count for type is now " + list.Count, LogLevel.Trace);
         }
         else
         {
             DebugLog.Write(LogChannel.SignalBus,
                 "SignalBus.Subscribe<" + typeof(T).Name
-                + ">: handler already subscribed, ignoring");
+                + ">: handler already subscribed, ignoring", LogLevel.Error);
         }
     }
 
@@ -278,7 +278,7 @@ public class SignalBus
         if (handler == null)
         {
             DebugLog.Write(LogChannel.SignalBus,
-                "SignalBus.Unsubscribe<" + typeof(T).Name + ">: null handler, ignoring");
+                "SignalBus.Unsubscribe<" + typeof(T).Name + ">: null handler, ignoring", LogLevel.Error);
             return;
         }
 
@@ -287,7 +287,7 @@ public class SignalBus
         {
             DebugLog.Write(LogChannel.SignalBus,
                 "SignalBus.Unsubscribe<" + typeof(T).Name
-                + ">: no subscribers for type, ignoring");
+                + ">: no subscribers for type, ignoring", LogLevel.Error);
             return;
         }
 
@@ -297,13 +297,13 @@ public class SignalBus
         {
             DebugLog.Write(LogChannel.SignalBus,
                 "SignalBus.Unsubscribe<" + typeof(T).Name
-                + ">: removed handler, subscriber count for type is now " + list.Count);
+                + ">: removed handler, subscriber count for type is now " + list.Count, LogLevel.Trace);
         }
         else
         {
             DebugLog.Write(LogChannel.SignalBus,
                 "SignalBus.Unsubscribe<" + typeof(T).Name
-                + ">: handler was not subscribed, ignoring");
+                + ">: handler was not subscribed, ignoring", LogLevel.Error);
         }
     }
 
@@ -333,7 +333,7 @@ public class SignalBus
         if (signal == null)
         {
             DebugLog.Write(LogChannel.SignalBus,
-                "SignalBus.Publish<" + typeof(T).Name + ">: null signal, ignoring");
+                "SignalBus.Publish<" + typeof(T).Name + ">: null signal, ignoring", LogLevel.Error);
             return;
         }
 

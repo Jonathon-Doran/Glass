@@ -42,7 +42,7 @@ public class MeleeAssignment
 //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 public class MeleeCoordinator
 {
-    private const LogLevel defaultLoglevel = LogLevel.Trace;
+    private const LogLevel defaultLoglevel = LogLevel.Info;
 
     private const float MinimumStoppingDistance = 6.0f;      // game units; lowest stopping distance drawn
     private const float MaximumStoppingDistance = 12.0f;     // game units; highest stopping distance drawn
@@ -541,6 +541,8 @@ public class MeleeCoordinator
             RefreshAssignments(assignments);
             DebugLog.Write(LogChannel.General, "MeleeCoordinator.OnEngagementOrdered: engaging "
                 + assignments.Count + " melee characters.", defaultLoglevel);
+            DebugLog.Write(LogChannel.Console, "Engaging "
+                + assignments.Count + " melee characters.", LogLevel.Info);
 
             foreach (MeleeAssignment assignment in assignments)
             {
@@ -564,6 +566,8 @@ public class MeleeCoordinator
 
         DebugLog.Write(LogChannel.General, "MeleeCoordinator.OnEngagementOrdered: disengaging "
             + assignments.Count + " melee characters.", defaultLoglevel);
+        DebugLog.Write(LogChannel.Console, "Disengaging "
+            + assignments.Count + " melee characters.", LogLevel.Info);
 
         foreach (MeleeAssignment assignment in assignments)
         {

@@ -102,14 +102,25 @@ public class AutologinManager
             return;
         }
 
+        if (entry.LoginStage == LoginStage.InWorld)
+        {
+            DebugLog.Write(LogChannel.Sessions, "AutologinManager.SetStage: " + sessionName
+                + " is in the world, stage " + stage.ToDisplayString() + " (" + (uint)stage + ") refused.",
+                defaultLoglevel);
+            return;
+        }
+
         LoginStage previous = entry.LoginStage;
         entry.LoginStage = stage;
 
-        DebugLog.Write(LogChannel.Console, sessionName + ": " + stage.ToDisplayString() + " (" + (uint)stage + ")",
-            LogLevel.Info);
+        if (stage == LoginStage.InWorld)
+        {
+            DebugLog.Write(LogChannel.Console, entry.CharacterName + " is in the world.", LogLevel.Info);
+        }
+
         DebugLog.Write(LogChannel.Sessions, "AutologinManager.SetStage: " + sessionName + " went from stage "
             + previous.ToDisplayString() + " (" + (uint)previous + ") to stage "
-            + stage.ToDisplayString() + " (" + (uint)stage + ").", defaultLoglevel);
+            + stage.ToDisplayString() + " (" + (uint)stage + ").", LogLevel.Info);
 
         GlassContext.SignalBus.Publish(new SignalLoginStageChanged(sessionName, stage));
         ScheduleStageActions(sessionName, stage);
@@ -244,7 +255,29 @@ public class AutologinManager
             return;
         }
 
-        SetStage(sessionName, (LoginStage)stageNumber);
+        LoginStage reportedStage = (LoginStage)stageNumber;
+        SetStage(sessionName, reportedStage);
+
+        if (reportedStage != LoginStage.Loading)
+        {
+            return;
+        }
+
+        bool characterSelectDriven = false;
+        lock (_drivenStages)
+        {
+            if (_drivenStages.TryGetValue(sessionName, out HashSet<LoginStage>? stages))
+            {
+                characterSelectDriven = stages.Contains(LoginStage.CharacterSelect);
+            }
+        }
+
+        if (characterSelectDriven)
+        {
+            DebugLog.Write(LogChannel.Sessions, "AutologinManager.HandleGlassVideoMessage: " + sessionName
+                + " is loading after character select, login watch ended.", defaultLoglevel);
+            StopWatching(sessionName);
+        }
     }
 
     ///////////////////////////////////////////////////////////////////////////////////////////
@@ -835,10 +868,9 @@ public class AutologinManager
             Thread.Sleep((int)parkDelayMs);
             SessionMouse.SetPosition(sessionName, parkX, parkY);
 
-            DebugLog.Write(LogChannel.Console, sessionName + ": Clicked " + marker.Name, LogLevel.Info);
             DebugLog.Write(LogChannel.Sessions, "AutologinManager.ClickStageMarkers: " + sessionName
                 + " clicked marker '" + marker.Name + "' at screen (" + pointX + "," + pointY + ") pixels in stage "
-                + stage.ToDisplayString() + " (" + (uint)stage + ").", defaultLoglevel);
+                + stage.ToDisplayString() + " (" + (uint)stage + ").", LogLevel.Info);
         }
     }
 

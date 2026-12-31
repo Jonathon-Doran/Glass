@@ -2111,8 +2111,13 @@ public partial class ProfileDialog : Window
                 .OfType<ComboBoxItem>()
                 .FirstOrDefault(i => i.Tag is int tag && tag == (int)binding.Binding.TriggerOn);
 
-            RepeatCheckBox.IsChecked = binding.Binding.KeyType == KeyType.Toggle;
+            bool isToggle = (binding.Binding.KeyType == KeyType.Toggle);
+            bool repeats = (binding.Binding.RepeatIntervalMs > 0);
+            ToggleCheckBox.IsChecked = isToggle && (repeats == false);
+            RepeatCheckBox.IsChecked = isToggle && repeats;
             RepeatIntervalTextBox.Text = (binding.Binding.RepeatIntervalMs / 1000.0).ToString();
+            DebugLog.Write(LogChannel.Profiles, "ProfileDialog.KeyLayoutControl_KeyPressed: key='" + key + "' toggle="
+                + isToggle + " interval=" + binding.Binding.RepeatIntervalMs + " ms.", LogLevel.Trace);
         }
         else
         {
@@ -2122,6 +2127,7 @@ public partial class ProfileDialog : Window
             RoundRobinCheckBox.IsChecked = false;
             LabelTextBox.Text = string.Empty;
             TriggerOnComboBox.SelectedIndex = 0;
+            ToggleCheckBox.IsChecked = false;
             RepeatCheckBox.IsChecked = false;
             RepeatIntervalTextBox.Text = "2";
         }
@@ -2172,8 +2178,19 @@ public partial class ProfileDialog : Window
         binding.RoundRobin = roundRobin;
         binding.TriggerOn = triggerOn;
         binding.Label = string.IsNullOrWhiteSpace(LabelTextBox.Text) ? null : LabelTextBox.Text.Trim();
-        binding.KeyType = RepeatCheckBox.IsChecked == true ? KeyType.Toggle : KeyType.Momentary;
+        bool repeatEnabled = (RepeatCheckBox.IsChecked == true);
+        bool toggleEnabled = (ToggleCheckBox.IsChecked == true);
+
+        binding.KeyType = (repeatEnabled || toggleEnabled) ? KeyType.Toggle : KeyType.Momentary;
         binding.RepeatIntervalMs = (int)(double.TryParse(RepeatIntervalTextBox.Text, out double seconds) && seconds >= 2.0 ? seconds * 1000 : 2000);
+
+        if (toggleEnabled && (repeatEnabled == false))
+        {
+            binding.RepeatIntervalMs = 0;
+        }
+
+        DebugLog.Write(LogChannel.Profiles, "ProfileDialog.SaveBinding_Click: key='" + key + "' toggle=" + toggleEnabled
+            + " repeat=" + repeatEnabled + " interval=" + binding.RepeatIntervalMs + " ms.", LogLevel.Trace);
 
         KeyBindingGateway keyBindingGateway = new KeyBindingGateway();
         keyBindingGateway.Save(binding);
@@ -2224,6 +2241,7 @@ public partial class ProfileDialog : Window
         TargetGroupComboBox.SelectedIndex = 0;
         RoundRobinCheckBox.IsChecked = false;
         TriggerOnComboBox.SelectedIndex = 0;
+        ToggleCheckBox.IsChecked = false;
         RepeatCheckBox.IsChecked = false;
         RepeatIntervalTextBox.Text = "2";
 
@@ -2263,8 +2281,13 @@ public partial class ProfileDialog : Window
             .OfType<ComboBoxItem>()
             .FirstOrDefault(i => i.Tag is int tag && tag == (int)item.Binding.TriggerOn);
 
-        RepeatCheckBox.IsChecked = item.Binding.KeyType == KeyType.Toggle;
+        bool isToggle = (item.Binding.KeyType == KeyType.Toggle);
+        bool repeats = (item.Binding.RepeatIntervalMs > 0);
+        ToggleCheckBox.IsChecked = isToggle && (repeats == false);
+        RepeatCheckBox.IsChecked = isToggle && repeats;
         RepeatIntervalTextBox.Text = (item.Binding.RepeatIntervalMs / 1000.0).ToString();
+        DebugLog.Write(LogChannel.Profiles, "ProfileDialog.BindingListView_SelectionChanged: key='" + item.Binding.Key
+            + "' toggle=" + isToggle + " interval=" + item.Binding.RepeatIntervalMs + " ms.", LogLevel.Trace);
     }
 
 

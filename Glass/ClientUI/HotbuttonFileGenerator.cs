@@ -477,6 +477,16 @@ public class HotbuttonFileGenerator
         writer.WriteLine($"Page2Button1Color={ColorGreen}");
         writer.WriteLine($"Page2Button1Line1=/chat #{UcsChannel} UCS keepalive");
 
+        // 2:2 AttackOn: always active, turns auto attack on
+        writer.WriteLine("Page2Button2Name=AttackOn");
+        writer.WriteLine($"Page2Button2Color={ColorGreen}");
+        writer.WriteLine("Page2Button2Line1=/attack on");
+
+        // 2:8 AttackOff: always active, turns auto attack off
+        writer.WriteLine("Page2Button8Name=AttackOff");
+        writer.WriteLine($"Page2Button8Color={ColorGreen}");
+        writer.WriteLine("Page2Button8Line1=/attack off");
+
         // 10:7 Advl: always active
         writer.WriteLine("Page10Button7Name=Advl");
         writer.WriteLine($"Page10Button7Color={ColorGreen}");
@@ -558,6 +568,8 @@ public class HotbuttonFileGenerator
         writer.WriteLine("Page1Button4=E87,@-1,0000000000000000,0,Melody,");
         writer.WriteLine("Page1Button5=E88,@-1,0000000000000000,0,FFeed,");
         writer.WriteLine("Page1Button6=E89,@-1,0000000000000000,0,ManaD,");
+        writer.WriteLine("Page1Button7=E13,@-1,0000000000000000,0,AttackOn,");
+        writer.WriteLine("Page1Button8=E19,@-1,0000000000000000,0,AttackOff,");
         writer.WriteLine("Page1Button12=E12,@-1,0000000000000000,0,UCS,");
     }
 
