@@ -1,4 +1,5 @@
-﻿using Glass.Controls;
+﻿using Glass.Agents;
+using Glass.Controls;
 using Glass.Core.Logging;
 using Glass.Core.Signals;
 using Glass.Data.Models;
@@ -47,12 +48,12 @@ public class KeyboardManager
     //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
     // KeyboardManager
     //
-    // Creates the HidManager, which discovers connected devices, and subscribes to its key events.  Nothing is started
-    // here; Start handles the device lifecycle.
+    // Subscribes to the HidManager's key events and to agent orders.  No device is started.
     //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
     public KeyboardManager()
     {
         _hidManager.KeyStateChanged += OnKeyStateChanged;
+        GlassContext.SignalBus.Subscribe<SignalAgentOrdered>(OnAgentOrdered);
         DebugLog.Write(LogChannel.Input, "KeyboardManager: initialized.", defaultLoglevel);
     }
 
@@ -248,7 +249,8 @@ public class KeyboardManager
             {
                 KeyName = binding.Key,
                 Label = label,
-                KeyType = binding.KeyType
+                KeyType = binding.KeyType,
+                IsPressed = IsKeyOn(binding)
             };
         }
 
@@ -385,8 +387,8 @@ public class KeyboardManager
     //
     // Executes all steps of a command for the triggering device instance.
     // Relay steps (key/text) are sent to ISXGlass via cmd_execute.
-    // Page load and engagement steps are handled locally.  When a toggle binding is switched
-    // off, only its engagement steps run.
+    // Page load steps are handled locally, and agent steps are given to the agents.  When a
+    // toggle binding is switched off, only its agent steps run.
     //
     // command:       The command to execute
     // instance:      The device instance that triggered the command
@@ -428,6 +430,7 @@ public class KeyboardManager
         {
             binding.IsToggled = !binding.IsToggled;
             DebugLog.Write(LogChannel.Input, $"KeyboardManager.ExecuteCommand: toggle key='{binding.Key}' isToggled={binding.IsToggled}.", defaultLoglevel);
+            UpdateKeyToggleState(instance, binding);
 
             if (binding.RepeatIntervalMs > 0)
             {
@@ -444,7 +447,6 @@ public class KeyboardManager
                     GlassContext.ISXGlassPipe.Send(stopMessage);
                 }
 
-                UpdateKeyToggleState(instance, binding);
                 return;
             }
 
@@ -453,13 +455,13 @@ public class KeyboardManager
             {
                 foreach (CommandStep step in command.Steps.OrderBy(s => s.Sequence))
                 {
-                    if (step.Type == "engagement")
+                    if (step.Type == "agent")
                     {
-                        ExecuteEngagement(false);
+                        ExecuteAgentOrder(step.Value);
                     }
                 }
 
-                DebugLog.Write(LogChannel.Input, $"KeyboardManager.ExecuteCommand: toggle off, only engagement steps run.", defaultLoglevel);
+                DebugLog.Write(LogChannel.Input, $"KeyboardManager.ExecuteCommand: toggle off, only agent steps run.", defaultLoglevel);
                 return;
             }
         }
@@ -483,9 +485,9 @@ public class KeyboardManager
             {
                 ExecutePageLoad(instance, step.Value);
             }
-            else if (step.Type == "engagement")
+            else if (step.Type == "agent")
             {
-                ExecuteEngagement(true);
+                ExecuteAgentOrder(step.Value);
             }
             else
 
@@ -493,6 +495,82 @@ public class KeyboardManager
                 DebugLog.Write(LogChannel.Input, $"KeyboardManager.ExecuteCommand: step type='{step.Type}' handled by ISXGlass.", defaultLoglevel);
             }
         }
+    }
+
+    //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+    // IsKeyOn
+    //
+    // Tells whether a toggle key is on.  When the key's command has an agent step, the state of the first agent order is
+    // used.  Otherwise the key's own toggle state is used.  A momentary key is never on.
+    //
+    // binding:  The binding of the key
+    //
+    // Returns true when the key is on, false otherwise.
+    //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+    private bool IsKeyOn(KeyBinding binding)
+    {
+        if (binding.KeyType != KeyType.Toggle)
+        {
+            return false;
+        }
+
+        if (binding.CommandId.HasValue && _commandCache.TryGetValue(binding.CommandId.Value, out Command? command))
+        {
+            foreach (CommandStep step in command.Steps.OrderBy(s => s.Sequence))
+            {
+                if ((step.Type == "agent") && AgentOrderExtensions.TryParse(step.Value, out AgentOrder order))
+                {
+                    bool orderOn = AgentOrderState.Instance.IsOn(order);
+                    DebugLog.Write(LogChannel.Input, "KeyboardManager.IsKeyOn: key='" + binding.Key + "' follows order "
+                        + order + ", on=" + orderOn + ".", LogLevel.Trace);
+                    return orderOn;
+                }
+            }
+        }
+
+        DebugLog.Write(LogChannel.Input, "KeyboardManager.IsKeyOn: key='" + binding.Key + "' on="
+            + binding.IsToggled + ".", LogLevel.Trace);
+        return binding.IsToggled;
+    }
+
+    //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+    // OnAgentOrdered
+    //
+    // Handles a change to an agent order.  Publishes the state of every toggle key on the active page of each device
+    // instance, so a key that follows the order is drawn with its new state on every keyboard that shows it.  An order
+    // given once changes no state and is ignored.
+    //
+    // signal:  The order, and what is being done with it
+    //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+    private void OnAgentOrdered(SignalAgentOrdered signal)
+    {
+        if (signal.Action == AgentOrderAction.Once)
+        {
+            DebugLog.Write(LogChannel.Input, "KeyboardManager.OnAgentOrdered: " + signal.Order
+                + " was given once, no key to redraw.", LogLevel.Trace);
+            return;
+        }
+
+        foreach (KeyValuePair<HidDeviceInstance, KeyPage> active in _activePages.ToList())
+        {
+            if (!_bindingCache.TryGetValue(active.Value.Id, out List<KeyBinding>? bindings))
+            {
+                DebugLog.Write(LogChannel.Input, "KeyboardManager.OnAgentOrdered: no bindings cached for page='"
+                    + active.Value.Name + "', not redrawn.", LogLevel.Warn);
+                continue;
+            }
+
+            foreach (KeyBinding binding in bindings)
+            {
+                if (binding.KeyType == KeyType.Toggle)
+                {
+                    UpdateKeyToggleState(active.Key, binding);
+                }
+            }
+        }
+
+        DebugLog.Write(LogChannel.Input, "KeyboardManager.OnAgentOrdered: toggle keys redrawn after " + signal.Order
+            + " " + signal.Action + ".", LogLevel.Trace);
     }
 
     //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -518,7 +596,7 @@ public class KeyboardManager
             KeyName = binding.Key,
             Label = label,
             KeyType = binding.KeyType,
-            IsPressed = binding.IsToggled
+            IsPressed = IsKeyOn(binding)
         };
 
         GlassContext.SignalBus.Publish(new SignalKeyboardToggleChanged(instance, keyDisplay));
@@ -550,26 +628,39 @@ public class KeyboardManager
     }
 
     //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-    // ExecuteEngagement
+    // ExecuteAgentOrder
     //
-    // Publishes an order to engage or to disengage.
+    // Gives the named agent order.  An order that is carried out one time is given once.  Any other order is turned on
+    // when it is off, and off when it is on.  A name that is not an agent order is logged and ignored.
     //
-    // engage:  True to publish an order to engage, false to publish an order to disengage
+    // orderName:  The name of the order, compared without regard to letter case
     //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-    private void ExecuteEngagement(bool engage)
+    private void ExecuteAgentOrder(string orderName)
     {
-        if (engage)
+        if (!AgentOrderExtensions.TryParse(orderName, out AgentOrder order))
         {
-            DebugLog.Write(LogChannel.Input, "KeyboardManager.ExecuteEngagement: publishing an order to engage.",
-                defaultLoglevel);
+            DebugLog.Write(LogChannel.Input, "KeyboardManager.ExecuteAgentOrder: '" + orderName
+                + "' is not an agent order, ignored.", LogLevel.Error);
+            return;
+        }
+
+        AgentOrderAction action;
+        if (order.IsOneShot())
+        {
+            action = AgentOrderAction.Once;
+        }
+        else if (AgentOrderState.Instance.IsOn(order))
+        {
+            action = AgentOrderAction.Off;
         }
         else
         {
-            DebugLog.Write(LogChannel.Input, "KeyboardManager.ExecuteEngagement: publishing an order to disengage.",
-                defaultLoglevel);
+            action = AgentOrderAction.On;
         }
 
-        GlassContext.SignalBus.Publish(new SignalEngagementOrdered(engage));
+        DebugLog.Write(LogChannel.Input, "KeyboardManager.ExecuteAgentOrder: giving " + order + ", action " + action
+            + ".", defaultLoglevel);
+        AgentOrderState.Instance.Give(order, action);
     }
 
     //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

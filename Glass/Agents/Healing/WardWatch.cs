@@ -17,7 +17,7 @@ namespace Glass.Agents.Healing;
 //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 public class WardWatch
 {
-    private const LogLevel defaultLoglevel = LogLevel.Info;
+    private const LogLevel defaultLoglevel = LogLevel.Trace;
     private const double TauSeconds = 8.0;
 
     private readonly object _lock = new object();

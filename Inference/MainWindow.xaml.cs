@@ -100,6 +100,8 @@ public partial class MainWindow : Window
 
         InitializeLogging();
 
+        GlassContext.SignalBus = new SignalBus();
+
         GlassContext.ProfileManager = new ProfileManager();
         GlassContext.KeyboardManager = new KeyboardManager();
         GlassContext.KeyboardManager.Start();
@@ -110,7 +112,7 @@ public partial class MainWindow : Window
         InitializeAnalysisFilters();
         InitializePipes();
 
-        GlassContext.SignalBus = new SignalBus();
+
         GlassContext.PacketBus = new PacketBus();
         _keyboardOsdHost = new KeyboardOsdHost(device => new KeyboardOsdWindow(device.Type));
 

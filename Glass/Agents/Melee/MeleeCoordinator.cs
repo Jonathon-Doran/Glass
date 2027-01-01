@@ -87,12 +87,12 @@ public class MeleeCoordinator
     //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
     // MeleeCoordinator (constructor)
     //
-    // Private constructor.  Subscribes to orders to engage and to disengage.
+    // Private constructor.  Subscribes to agent orders.
     //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
     private MeleeCoordinator()
     {
-        GlassContext.SignalBus.Subscribe<SignalEngagementOrdered>(OnEngagementOrdered);
-        DebugLog.Write(LogChannel.General, "MeleeCoordinator: subscribed to engagement orders.", defaultLoglevel);
+        GlassContext.SignalBus.Subscribe<SignalAgentOrdered>(OnAgentOrdered);
+        DebugLog.Write(LogChannel.General, "MeleeCoordinator: subscribed to agent orders.", defaultLoglevel);
     }
 
     //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -511,19 +511,60 @@ public class MeleeCoordinator
     }
 
     //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-    // OnEngagementOrdered
+    // OnAgentOrdered
     //
-    // Handles an order to engage or to disengage.  On engage, the coordinator becomes engaged, the recheck thread is
-    // started when none is running, and every melee character is told to attack.  On disengage, the coordinator stops
+    // Handles an agent order.  Only the Engage order is acted on, and only when it is turned on or off.
+    //
+    // signal:  The order, and what is being done with it.
+    //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+    private void OnAgentOrdered(SignalAgentOrdered signal)
+    {
+        if (signal.Order != AgentOrder.Engage)
+        {
+            DebugLog.Write(LogChannel.General, "MeleeCoordinator.OnAgentOrdered: " + signal.Order
+                + " is not an order to engage, ignored.", LogLevel.Trace);
+            return;
+        }
+
+        switch (signal.Action)
+        {
+            case AgentOrderAction.On:
+                {
+                    DebugLog.Write(LogChannel.General, "MeleeCoordinator.OnAgentOrdered: ordered to engage.",
+                        defaultLoglevel);
+                    SetEngaged(true);
+                    break;
+                }
+            case AgentOrderAction.Off:
+                {
+                    DebugLog.Write(LogChannel.General, "MeleeCoordinator.OnAgentOrdered: ordered to disengage.",
+                        defaultLoglevel);
+                    SetEngaged(false);
+                    break;
+                }
+            default:
+                {
+                    DebugLog.Write(LogChannel.General, "MeleeCoordinator.OnAgentOrdered: Engage given with action "
+                        + signal.Action + ", ignored.", LogLevel.Warn);
+                    break;
+                }
+        }
+    }
+
+    //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+    // SetEngaged
+    //
+    // Engages or disengages the melee characters.  To engage, the coordinator becomes engaged, the recheck thread is
+    // started when none is running, and every melee character is told to attack.  To disengage, the coordinator stops
     // being engaged, every character under control is told to stop attacking, and the assignments are cleared.
     //
-    // signal:  The order.
+    // engage:  True to engage, false to disengage.
     //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-    private void OnEngagementOrdered(SignalEngagementOrdered signal)
+    private void SetEngaged(bool engage)
     {
         List<MeleeAssignment> assignments = new List<MeleeAssignment>();
 
-        if (signal.Engage)
+        if (engage)
         {
             Thread? threadToStart = null;
             lock (_lock)

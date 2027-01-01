@@ -281,7 +281,10 @@ public class MobTypeGateway
             ORDER BY id";
 
         using SqliteDataReader reader = cmd.ExecuteReader();
-        mobTypes.Add(ReadRecord(reader));
+        while (reader.Read())
+        {
+            mobTypes.Add(ReadRecord(reader));
+        }
 
         DebugLog.Write(LogChannel.Database, "MobTypeGateway.LoadAll: read " + mobTypes.Count + " mob types.",
             LogLevel.Trace);

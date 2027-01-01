@@ -131,7 +131,7 @@ public class KeyDisplayControl : Control
             nameof(KeyType),
             typeof(KeyType),
             typeof(KeyDisplayControl),
-            new FrameworkPropertyMetadata(KeyType.Momentary));
+            new FrameworkPropertyMetadata(KeyType.Momentary, OnKeyTypeChanged));
 
     public KeyType KeyType
     {
@@ -179,14 +179,37 @@ public class KeyDisplayControl : Control
     }
 
     //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+    // OnKeyTypeChanged
+    //
+    // Redraws a key whose type has changed.
+    //
+    // d:  The key.
+    // e:  The old and new key type.
+    //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+    private static void OnKeyTypeChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        KeyDisplayControl control = (KeyDisplayControl)d;
+        DebugLog.Write(LogChannel.Input, "KeyDisplayControl.OnKeyTypeChanged: keyName='" + control.KeyName + "' is now "
+            + e.NewValue + ".", LogLevel.Trace);
+        control.UpdateVisualState();
+    }
+
+    //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
     // UpdateVisualState
     //
-    // Transitions the control to the correct VSM states based on current property values.
-    // Called whenever IsSelected or IsPressed changes.
+    // Transitions the control to the correct VSM state based on current property values.  A toggle key is drawn as on
+    // or off.  Any other key is drawn as pressed, selected, or normal.
     //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
     private void UpdateVisualState()
     {
-        if (IsPressed)
+        if (KeyType == KeyType.Toggle)
+        {
+            string toggleState = IsPressed ? "ToggleOn" : "ToggleOff";
+            VisualStateManager.GoToState(this, toggleState, true);
+            DebugLog.Write(LogChannel.Input, "KeyDisplayControl.UpdateVisualState: keyName='" + KeyName + "' drawn as "
+                + toggleState + ".", LogLevel.Trace);
+        }
+        else if (IsPressed)
         {
             VisualStateManager.GoToState(this, "Pressed", true);
         }

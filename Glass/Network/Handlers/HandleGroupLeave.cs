@@ -132,6 +132,14 @@ public class HandleGroupLeave : OpcodeHandler
             DebugLog.Write(LogChannel.Opcodes, "HandleGroupLeave.HandleZoneToClient: removed '" + characterName
                 + "' characterId=0x" + characterId.Value.ToString("X") + " from group id 0x"
                 + group.Id.Value.ToString("X") + ".", LogLevel.Trace);
+
+            if ((group.Members.Count <= 1) && (group.RaidId.Exists == false))
+            {
+                DebugLog.Write(LogChannel.Opcodes, "HandleGroupLeave.HandleZoneToClient: group id 0x"
+                    + group.Id.Value.ToString("X") + " has " + group.Members.Count
+                    + " member(s) left, the group has ended.", LogLevel.Trace);
+                GroupRepository.Instance.RemoveGroup(group.Id);
+            }
         }
         finally
         {

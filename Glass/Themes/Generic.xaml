@@ -13,11 +13,13 @@
             <Setter.Value>
                 <ControlTemplate TargetType="{x:Type controls:KeyDisplayControl}">
                     <Border x:Name="PART_Border"
-                            Background="{StaticResource GlassPanelBrush}"
                             BorderThickness="{StaticResource GlassBorderThickness}"
                             CornerRadius="3"
                             Width="70"
                             Height="24">
+                        <Border.Background>
+                            <SolidColorBrush Color="{StaticResource GlassPanelColor}"/>
+                        </Border.Background>
                         <Border.BorderBrush>
                             <SolidColorBrush Color="{StaticResource GlassGreenMidColor}"/>
                         </Border.BorderBrush>
@@ -65,7 +67,45 @@
                                         <ColorAnimation
                                             Storyboard.TargetName="PART_Text"
                                             Storyboard.TargetProperty="(TextBlock.Foreground).(SolidColorBrush.Color)"
-                                            To="{StaticResource GlassGoldMidColor}"
+                                                                                       To="{StaticResource GlassGoldMidColor}"
+                                            Duration="0:0:0.05"/>
+                                    </Storyboard>
+                                </VisualState>
+                                <VisualState x:Name="ToggleOn">
+                                    <Storyboard>
+                                        <ColorAnimation
+                                            Storyboard.TargetName="PART_Border"
+                                            Storyboard.TargetProperty="(Border.Background).(SolidColorBrush.Color)"
+                                            To="{StaticResource GlassGreenMidColor}"
+                                            Duration="0:0:0.05"/>
+                                        <ColorAnimation
+                                            Storyboard.TargetName="PART_Text"
+                                            Storyboard.TargetProperty="(TextBlock.Foreground).(SolidColorBrush.Color)"
+                                            To="{StaticResource GlassPanelColor}"
+                                            Duration="0:0:0.05"/>
+                                    </Storyboard>
+                                </VisualState>
+                                <VisualState x:Name="ToggleOff">
+                                    <Storyboard>
+                                        <ColorAnimation
+                                            Storyboard.TargetName="PART_Border"
+                                            Storyboard.TargetProperty="(Border.Background).(SolidColorBrush.Color)"
+                                            To="{StaticResource GlassRedMidColor}"
+                                            Duration="0:0:0.05"/>
+                                        <ColorAnimation
+                                            Storyboard.TargetName="PART_Border"
+                                            Storyboard.TargetProperty="(Border.BorderBrush).(SolidColorBrush.Color)"
+                                            To="{StaticResource GlassRedMidColor}"
+                                            Duration="0:0:0.05"/>
+                                        <ColorAnimation
+                                            Storyboard.TargetName="PART_Border"
+                                            Storyboard.TargetProperty="(Border.Effect).(DropShadowEffect.Color)"
+                                            To="{StaticResource GlassRedMidColor}"
+                                            Duration="0:0:0.05"/>
+                                        <ColorAnimation
+                                            Storyboard.TargetName="PART_Text"
+                                            Storyboard.TargetProperty="(TextBlock.Foreground).(SolidColorBrush.Color)"
+                                            To="{StaticResource GlassPanelColor}"
                                             Duration="0:0:0.05"/>
                                     </Storyboard>
                                 </VisualState>

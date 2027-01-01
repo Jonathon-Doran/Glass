@@ -403,7 +403,7 @@ public class ProfileManager
     // Sends every command definition to ISXGlass over the pipe: cmd_define for each command
     // that has steps, followed by cmd_step for each of its steps in sequence order.  Key step
     // values that name a key alias are resolved to their keystroke strings before sending.
-    // Page load steps are handled by Glass and are not sent.
+    // Only key and text steps are sent; a step of any other type is handled by Glass.
     ///////////////////////////////////////////////////////////////////////////////////////////
     private void PushCommandState()
     {
@@ -434,16 +434,11 @@ public class ProfileManager
 
             foreach (CommandStep step in full.Steps.OrderBy(s => s.Sequence))
             {
-                if (step.Type == "pageload")
+                if ((step.Type != "key") && (step.Type != "text"))
                 {
                     DebugLog.Write(LogChannel.ISXGlass, "ProfileManager.PushCommandState: commandId=" + full.Id
-                        + " step=" + step.Sequence + " is a page load, not sent.", LogLevel.Trace);
-                    continue;
-                }
-                if (step.Type == "engagement")
-                {
-                    DebugLog.Write(LogChannel.ISXGlass, "ProfileManager.PushCommandState: commandId=" + full.Id
-                        + " step=" + step.Sequence + " is an engagement step, not sent.", LogLevel.Trace);
+                        + " step=" + step.Sequence + " type='" + step.Type + "' is handled by Glass, not sent.",
+                        LogLevel.Trace);
                     continue;
                 }
 

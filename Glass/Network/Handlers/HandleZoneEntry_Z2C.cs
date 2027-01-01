@@ -450,7 +450,7 @@ public class HandleZoneEntry_Z2C : OpcodeHandler
         }
 
         // A nonzero persistent id is a player.  Only the receiving character's own zone entries
-        // are used: the second one on its session carries its spawn id in this zone.
+        // are used: each one carries its current spawn id
         if (characterId != 0)
         {
             if (character.CharacterId != (CharacterId)characterId)
@@ -463,36 +463,29 @@ public class HandleZoneEntry_Z2C : OpcodeHandler
 
             character.RunSpeed = runSpeed;
 
-            uint zoneEntryCount = metadata.Session.CountOwnZoneEntry();
-            if (zoneEntryCount == 2)
-            {
-                CharacterRepository.Instance.SetZoneSpawn((SpawnId)spawnId, metadata);
-                DebugLog.Write(LogChannel.Opcodes, "HandleZoneEntry_Z2C: placed '" + character.Name + "' in zoneId="
-                    + zoneId + " spawnId=0x" + spawnId.ToString("X4"), defaultLoglevel);
+            CharacterRepository.Instance.SetZoneSpawn((SpawnId)spawnId, metadata);
+            DebugLog.Write(LogChannel.Opcodes, "HandleZoneEntry_Z2C.HandlePacket: placed '" + character.Name
+                + "' in zoneId=" + zoneId + " spawnId=0x" + spawnId.ToString("X4"), defaultLoglevel);
 
-                RegisterWard(character, metadata.Timestamp);
-
-                List<Companion> adopted = new List<Companion>();
-                uint linked = CompanionRepository.Instance.LinkOwner(character, adopted);
-                DebugLog.Write(LogChannel.Opcodes, "HandleZoneEntry_Z2C: linked " + linked + " companions to '"
-                    + character.Name + "'", defaultLoglevel);
-
-                for (int adoptedIndex = 0; adoptedIndex < adopted.Count; adoptedIndex++)
-                {
-                    RegisterWard(adopted[adoptedIndex], metadata.Timestamp);
-                }
-            }
-            else if (zoneEntryCount > 2)
+            if (character.DeathReported)
             {
-                DebugLog.Write(LogChannel.Opcodes, "HandleZoneEntry_Z2C: own zone entry " + zoneEntryCount + " for '"
-                    + character.Name + "' spawnId=0x" + spawnId.ToString("X4") + "; not placed.", LogLevel.Warn);
+                character.DeathReported = false;
+                DebugLog.Write(LogChannel.Opcodes, "HandleZoneEntry_Z2C.HandlePacket: '" + character.Name
+                    + "' is alive again, death flag cleared", defaultLoglevel);
             }
-            else
+
+            RegisterWard(character, metadata.Timestamp);
+
+            List<Companion> adopted = new List<Companion>();
+            uint linked = CompanionRepository.Instance.LinkOwner(character, adopted);
+            DebugLog.Write(LogChannel.Opcodes, "HandleZoneEntry_Z2C.HandlePacket: linked " + linked
+                + " companions to '" + character.Name + "'", defaultLoglevel);
+
+            for (int adoptedIndex = 0; adoptedIndex < adopted.Count; adoptedIndex++)
             {
-                DebugLog.Write(LogChannel.Opcodes, "HandleZoneEntry_Z2C: own zone entry " + zoneEntryCount + " for '"
-                    + character.Name + "' spawnId=0x" + spawnId.ToString("X4") + " is provisional; not placed.",
-                    defaultLoglevel);
+                RegisterWard(adopted[adoptedIndex], metadata.Timestamp);
             }
+
             return;
         }
 

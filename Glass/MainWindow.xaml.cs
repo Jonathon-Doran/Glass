@@ -55,6 +55,9 @@ public partial class MainWindow : Window
             }
         }
 
+
+        GlassContext.SignalBus = new SignalBus();
+
         GlassContext.ISXGlassPipe = new PipeManager("ISXGlass", "ISXGlass_Commands", "ISXGlass_Notify");
         GlassContext.ISXGlassPipe.Connected += () => Dispatcher.Invoke(() => SetISXGlassStatus(true));
         GlassContext.ISXGlassPipe.Disconnected += () => Dispatcher.Invoke(() => SetISXGlassStatus(false));
@@ -78,7 +81,6 @@ public partial class MainWindow : Window
             new uint[] { 1000, 10000, 10000, 8000, 8000, 8000, 2000, 2000, 2000, 30, 30, 20 });
         GcMonitor.Start(5);
 
-        GlassContext.SignalBus = new SignalBus();
         GlassContext.PacketBus = new PacketBus();
         GlassContext.SignalBus.Subscribe<SignalUcsKeepaliveChanged>(OnUcsKeepaliveChanged);
 

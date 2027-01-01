@@ -52,7 +52,6 @@ public class GroupRepository
 
         // register the signal handlers
         GlassContext.SessionRegistry.AllSessionsDisconnected += Clear;
-        GlassContext.SignalBus.Subscribe<SignalSessionRemoved>(OnSessionRemoved);
 
         DebugLog.Write(LogChannel.Database, "GroupRepository: singleton instance created with empty tables.",
             defaultLoglevel);
@@ -191,6 +190,45 @@ public class GroupRepository
     }
 
     //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+    // RemoveGroup
+    //
+    // Removes a group, and the index entry of every member it still has.  A membership change is published so that
+    // views of the groups rebuild.  A group id that is not held is rejected and nothing changes.
+    //
+    // groupId:  The group id the server uses for the group.
+    //
+    // Returns true if the group was removed, false if it was not held.
+    //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+    public bool RemoveGroup(GroupId groupId)
+    {
+        Group? group;
+
+        lock (GlassContext.MembershipLock)
+        {
+            if (_groups.Remove(groupId, out group))
+            {
+                foreach (GroupMember member in group.Members)
+                {
+                    _groupsByMember.Remove(member.Id);
+                }
+            }
+        }
+
+        if (group == null)
+        {
+            DebugLog.Write(LogChannel.Database, "GroupRepository.RemoveGroup: group id 0x"
+                + groupId.Value.ToString("X") + " is not held, nothing removed.", LogLevel.Warn);
+            return false;
+        }
+
+        DebugLog.Write(LogChannel.Database, "GroupRepository.RemoveGroup: removed group id 0x"
+            + groupId.Value.ToString("X") + " and its " + group.Members.Count + " remaining member(s).",
+            defaultLoglevel);
+        GlassContext.SignalBus.Publish(new SignalMembershipChanged(groupId, group.RaidId));
+        return true;
+    }
+
+    //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
     // TryGetGroupOf
     //
     // Looks up the group holding the member with the given persistent character id.
@@ -274,34 +312,6 @@ public class GroupRepository
         DebugLog.Write(LogChannel.Database, "GroupRepository.GetAllGroups: returning " + groups.Count + " groups.",
             defaultLoglevel);
         return groups;
-    }
-
-    //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-    // OnSessionRemoved
-    //
-    // Removes the character named by the signal from its group, since a character whose session has closed is no
-    // longer present.  A character in no group is left as it is.
-    //
-    // signal:  The signal carrying the persistent character id of the character whose session closed.
-    //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-    private void OnSessionRemoved(SignalSessionRemoved signal)
-    {
-        if (_groupsByMember.ContainsKey(signal.CharacterId) == false)
-        {
-            DebugLog.Write(LogChannel.Database, "GroupRepository.OnSessionRemoved: characterId=" + signal.CharacterId
-                + " is in no group, nothing removed.", defaultLoglevel);
-            return;
-        }
-
-        if (RemoveMember(signal.CharacterId) == false)
-        {
-            DebugLog.Write(LogChannel.Database, "GroupRepository.OnSessionRemoved: characterId=" + signal.CharacterId
-                + " could not be removed from its group.", LogLevel.Error);
-            return;
-        }
-
-        DebugLog.Write(LogChannel.Database, "GroupRepository.OnSessionRemoved: removed characterId=" + signal.CharacterId
-            + " from its group, session " + signal.SessionId + " closed.", defaultLoglevel);
     }
 
     //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
